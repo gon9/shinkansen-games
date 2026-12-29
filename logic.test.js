@@ -1,0 +1,93 @@
+const test = require('node:test');
+const assert = require('node:assert');
+const L = require('./logic.js');
+
+test('線路: どの問題も未完成で始まり、正解の向きなら全部つながる', () => {
+  for (const n of [5, 7, 9]) for (let s = 0; s < 100; s++) {
+    const p = L.makeRail(n, s);
+    assert.equal(L.reach(p.base, n, p.src).order.length, n * n);
+    assert.ok(L.reach(p.base.map((m, i) => L.turn(m, p.rot[i])), n, p.src).order.length < n * n);
+  }
+});
+
+test('ロジック: 用意した絵はサイズが正しく、推理だけで解ける', () => {
+  const bad = [];
+  for (const n of [5, 10]) L.PICS[n].forEach(([name], i) => {
+    const p = L.makeLogic(n, i);
+    if (p.g.length !== n * n || !L.solvable(p.g, n)) bad.push(`${n}:${name}`);
+  });
+  assert.deepEqual(bad, []);
+});
+
+test('ロジック: 自動生成も解けて、待たせない', () => {
+  let worst = 0;
+  for (const n of [5, 10, 15]) for (let i = 20; i < 60; i++) {
+    const t = performance.now(), p = L.makeLogic(n, i);
+    worst = Math.max(worst, performance.now() - t);
+    assert.ok(L.solvable(p.g, n));
+  }
+  console.log('生成の最長 ms:', worst.toFixed(0));
+  assert.ok(worst < 1500);
+});
+
+test('ロジック: 答えが2つある盤面は不可と判定する', () => {
+  assert.equal(L.solvable([1, 0, 0, 1], 2), false);
+});
+
+test('リバーシ: 初手は4通り、置けない場所は反転なし', () => {
+  const b = L.newBoard();
+  assert.equal(L.moves(b, 1).length, 4);
+  assert.equal(L.flips(b, 0, 1).length, 0);
+  assert.equal(L.count(L.place(b, L.moves(b, 1)[0], 1), 1), 4);
+});
+
+test('リバーシ: ふつうはやさしいに勝ち越し、つよいは合法手を時間内に返す', () => {
+  const r = L.rng(1);
+  let win = 0;
+  for (let g = 0; g < 20; g++) {
+    let b = L.newBoard(), who = 1, pass = 0;
+    while (pass < 2) {
+      const strong = (who === 1) === (g % 2 === 0), p = L.think(b, who, strong ? 2 : 1, r);
+      if (p < 0) pass++; else { assert.ok(L.flips(b, p, who).length); b = L.place(b, p, who); pass = 0; }
+      who = 3 - who;
+    }
+    const s = g % 2 === 0 ? 1 : 2;
+    if (L.count(b, s) > L.count(b, 3 - s)) win++;
+  }
+  assert.ok(win >= 15, `勝ち ${win}/20`);
+  const t = Date.now(), b = L.newBoard(), p = L.think(b, 1, 3);
+  assert.ok(L.moves(b, 1).includes(p));
+  assert.ok(Date.now() - t < 900);
+});
+
+test('駅弁: 同じ具は合体し、箱から飛び出さず、積み続ければ終わる', () => {
+  const s = L.newBento();
+  L.addFood(s, 0, 100, 480); L.addFood(s, 0, 110, 480);
+  L.stepBento(s, 1 / 120);
+  assert.equal(s.balls.length, 1);
+  assert.equal(s.balls[0].k, 1);
+  const scores = [];
+  for (let seed = 1; seed < 6; seed++) {
+    const r = L.rng(seed), g = L.newBento();
+    let drops = 0;
+    while (!g.over && drops < 2000) {
+      L.addFood(g, (r() * 4) | 0, r() * 360, 40); drops++;
+      for (let i = 0; i < 70 && !g.over; i++) {
+        L.stepBento(g, 1 / 120);
+        for (const b of g.balls) assert.ok(b.x >= 0 && b.x <= 360 && b.y <= 500 && b.y > -300, JSON.stringify(b));
+      }
+    }
+    assert.ok(g.over);
+    scores.push(`${drops}個/${g.score}点`);
+  }
+  console.log('でたらめに落とした結果:', scores.join(' '));
+});
+
+test('駅弁: 静かに積んだ山は揺れ続けない', () => {
+  const g = L.newBento();
+  [5, 3, 4, 2, 6].forEach((k, i) => { L.addFood(g, k, 60 + i * 60, 60); for (let j = 0; j < 90; j++) L.stepBento(g, 1 / 120); });
+  for (let i = 0; i < 600; i++) L.stepBento(g, 1 / 120);
+  const before = g.balls.map((b) => [b.x, b.y]);
+  for (let i = 0; i < 120; i++) L.stepBento(g, 1 / 120);
+  g.balls.forEach((b, i) => assert.ok(Math.hypot(b.x - before[i][0], b.y - before[i][1]) < 3));
+});

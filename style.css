@@ -1,0 +1,81 @@
+:root{--sky:#5bb8ea;--ink:#14304f;--blue:#0d56b0;--yel:#ffd400;--paper:#fbfcfd;--pale:#e3f1fa}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0;overscroll-behavior:none}
+body{color-scheme:light;background:var(--sky);color:var(--ink);font:500 17px/1.5 "Hiragino Maru Gothic ProN","Hiragino Sans","Yu Gothic",sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:manipulation;overflow-x:clip}
+button{font:inherit;font-weight:700;color:var(--ink);background:#fff;border:2px solid var(--ink);border-radius:12px;min-height:46px;padding:6px 14px;cursor:pointer}
+button:active{transform:translateY(2px)}
+button:focus-visible{outline:4px solid var(--yel);outline-offset:2px}
+button[aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:#fff}
+button.go{background:var(--yel)}
+button:disabled{opacity:.4}
+h1,h2,h3,p{margin:0}
+
+#home{position:relative;min-height:100%;display:flex;flex-direction:column;overflow:hidden;background:#8a9aa8}
+.sky{position:absolute;inset:0 0 auto;width:100%;height:72%}
+#home header{position:relative;padding:max(28px,calc(env(safe-area-inset-top) + 14px)) max(5vw,16px) 0;flex:1;min-height:clamp(150px,30vh,320px)}
+h1{font-size:clamp(32px,5.4vw,56px);line-height:1.1;font-weight:800}
+#home header p{font-size:19px;font-weight:700;margin-top:6px}
+.train{position:relative;display:flex}
+.train::after{content:"";position:absolute;left:0;right:0;top:100%;height:26px;background:linear-gradient(#3b4754 0 10px,#aab6c1 10px 16px,#5d6b78 16px)}
+nav{flex:1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(12px,1.8vw,24px);padding:26px 14px 92px max(20px,env(safe-area-inset-left));background:linear-gradient(#fbfcfd 0 calc(100% - 76px),#0d56b0 calc(100% - 76px) calc(100% - 46px),#fbfcfd calc(100% - 46px) calc(100% - 36px),#c9d3de calc(100% - 36px))}
+.nose{width:24%;flex:none;display:block;margin-left:-1px;height:auto}
+nav button{border:0;background:none;padding:0;text-align:center;display:flex;flex-direction:column;gap:8px}
+nav svg{width:100%;display:block;border-radius:22px;border:6px solid #23384f;background:#bfe6f8}
+nav b{font-size:clamp(17px,1.9vw,22px);line-height:1.2}
+nav small{font-size:14px;line-height:1.35;font-weight:500}
+#home footer{position:relative;margin-top:26px;padding:14px max(5vw,16px) max(18px,env(safe-area-inset-bottom));background:#5d6b78;color:#fff;font-size:15px;min-height:52px}
+@media(max-width:900px){nav{grid-template-columns:1fr 1fr;padding-right:20px}.nose{display:none}}
+
+#game{height:100%;display:flex;flex-direction:column;background:var(--pale)}
+.bar{display:flex;align-items:center;gap:12px;padding:max(8px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) 8px max(14px,env(safe-area-inset-left));background:var(--paper);border-bottom:8px solid var(--blue)}
+.bar h2{flex:1;text-align:center;font-size:clamp(17px,3vw,24px);line-height:1.2}
+.play{flex:1;min-height:0;display:flex;flex-direction:column}
+#stage{flex:1;min-height:0;display:grid;place-items:center;position:relative;overflow:hidden;touch-action:none}
+#panel{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:center;padding:12px 14px max(14px,env(safe-area-inset-bottom));background:var(--paper)}
+#panel .row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+#panel p{font-size:16px;text-align:center}
+#panel .big{font-size:26px;font-weight:800;line-height:1.2}
+@media(orientation:landscape) and (min-width:760px){.play{flex-direction:row}#panel{width:250px;flex-direction:column;flex-wrap:nowrap;gap:14px;justify-content:center;overflow-y:auto}#panel .row{width:100%}#panel .row button{flex:1 1 90px}#panel>button{width:100%}}
+
+#dlg{position:fixed;inset:0;background:#14304f99;display:grid;place-items:center;padding:20px;z-index:9}
+#dlg>div{background:#fff;border-radius:22px;border-bottom:10px solid var(--blue);padding:26px;width:min(440px,100%);text-align:center}
+#dlg h3{font-size:28px;line-height:1.2}#dlg p{margin:12px 0 20px;white-space:pre-line;text-align:left}
+#db{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+
+/* せんろつなぎ */
+.rail{display:block;border-radius:14px;background:#7d9168;touch-action:none}
+.rail .t{cursor:pointer}.rail .spin{transition:transform .16s;transform-box:view-box;transform-origin:50px 50px}
+.rail .bg{fill:#d3d6c6}.rail .on .bg{fill:#a9d977}
+.rail .r{stroke:#8c949c}.rail .on .r{stroke:#0d56b0}
+.rail .st{fill:#fff;stroke:#5d6b78}.rail .on .st{fill:#ffd400;stroke:#14304f}
+.rail .lock{display:none}.rail .locked .lock{display:block}
+/* ロジック */
+.logic{display:grid;background:var(--ink);gap:1px;padding:2px;border-radius:6px;touch-action:none;line-height:1}
+.logic div{background:#fff;display:flex;align-items:center;justify-content:center;font-weight:700}
+.logic .cl{background:#cfe5f5;gap:.32em}.logic .cl.v{flex-direction:column;justify-content:flex-end;gap:.12em;padding-bottom:3px}.logic .cl.h{justify-content:flex-end;padding-right:5px}
+.logic .cl.ok{color:#8aa3b8;background:#e6f0f7}.logic .corner{background:var(--paper)}
+.logic .f{background:var(--blue)}.logic .x::after{content:"×";color:#8fa2b3;font-size:1.3em}
+.logic .R{border-right:2px solid var(--ink)}.logic .B{border-bottom:2px solid var(--ink)}
+.logic.done .f{background:var(--ink)}.logic.done .x::after{content:""}.logic.done .c{border:0}
+/* リバーシ */
+.rev{display:grid;grid-template-columns:repeat(8,1fr);gap:2px;background:#0b3f82;padding:8px;border-radius:14px}
+.rev button{background:#3b8edb;border:0;border-radius:3px;padding:0;min-height:0;display:grid;place-items:center;aspect-ratio:1}
+.rev button:active{transform:none}
+.rev i{width:82%;height:82%;border-radius:50%;transition:background .25s}
+.rev .s1 i{background:#13263d;box-shadow:inset 0 5px 0 #38536f,0 3px 0 #0b3f82}.rev .s2 i{background:#fff;box-shadow:inset 0 -5px 0 #cbd9e6,0 3px 0 #0b3f82}
+.rev .can i{width:26%;height:26%;background:#ffd400}.rev .last{background:#74b6ee}
+.sc{display:flex;gap:10px;align-items:center;justify-content:center;border-radius:12px;padding:6px 14px;font-weight:700;border:3px solid transparent}
+.sc.now{border-color:var(--yel);background:#fff7c9}.sc b{font-size:28px;line-height:1.2}
+.dot{width:24px;height:24px;border-radius:50%;border:2px solid var(--ink)}.dot.d1{background:#13263d}.dot.d2{background:#fff}
+.rot{transform:rotate(180deg)}
+.revwrap{display:grid;gap:8px;justify-items:center}
+/* 駅弁 */
+#stage canvas{touch-action:none;display:block}
+.evo{display:flex;flex-wrap:wrap;gap:4px;justify-content:center;max-width:240px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+/* 先頭車の絵（viewBox 高さ400）と帯の位置をそろえる */
+@media(min-width:901px){nav{background:linear-gradient(#fbfcfd 0 79.5%,#0d56b0 79.5% 88%,#fbfcfd 88% 90.5%,#c9d3de 90.5%)}}
+@media(max-width:900px){.sky{height:44%}#home header{min-height:clamp(140px,21vh,250px)}nav{padding-top:18px}}
+#panel button{white-space:nowrap}
+@media(orientation:landscape) and (min-width:760px){#panel .row button{flex:1 1 auto;padding-inline:10px}}
