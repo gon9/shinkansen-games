@@ -95,8 +95,21 @@
       $('rn').textContent = `${r.order.length} / ${st.n * st.n}`;
       return r;
     }
-    function start(n, lv) { st = { ...L.makeRail(n, lv), lv, lock: {} };
-      if (easy) {
+    function start(n, lv) {
+      st = { ...L.makeRail(n, lv), lv, lock: {} };
+      if (n === 3) {
+        // 黄色のマスはどれも1回で正しい向きになる
+        const count = Math.min(3, Math.ceil(lv / 2));
+        st.rot.fill(0);
+        let left = count;
+        for (let j = 0; j < 9; j++) {
+          const i = (lv * 5 + j * 2) % 9;
+          if (left && L.turn(st.base[i], 3) !== st.base[i]) {
+            st.rot[i] = 3;
+            left--;
+          } else st.lock[i] = true;
+        }
+      } else if (easy) {
         // 一部だけを回し、残りは正しい向きで固定
         let left = n;
         st.base.forEach((m, i) => {
@@ -110,22 +123,25 @@
     const keep = () => { save('rail' + st.n, st); save('railN', st.n); };
     function draw() {
       cancelAnimationFrame(raf); done = false;
-      stage.innerHTML = `<svg class="rail" viewBox="0 0 ${st.n * 100} ${st.n * 100}">${st.base.map((_, i) => tile(i)).join('')}</svg>`;
+      stage.innerHTML = `<svg class="rail ${st.n === 3 ? 'first' : ''}" viewBox="0 0 ${st.n * 100} ${st.n * 100}">${st.base.map((_, i) => tile(i)).join('')}</svg>`;
       svg = stage.firstChild; size();
-      panel.innerHTML = `<p>だい ${st.lv} くかん<br><span class="big" id="rn"></span><br>マス つながった</p>${picks('n', [[5, 'ちいさい'], [7, 'ふつう'], [9, 'おおきい']], st.n)}<button id="rs">べつの もんだい</button>`;
+      panel.innerHTML = `<p>${st.n === 3 ? 'きいろを タッチ！' : 'だい ' + st.lv + ' くかん'}<br><span class="big" id="rn"></span><br>マス つながった</p>${picks('n', [[3, 'はじめて'], [5, 'ちいさい'], [7, 'ふつう'], [9, 'おおきい']], st.n)}<button id="rs">べつの もんだい</button>`;
       onPick('n', (n) => { const s = load('rail' + n); s ? (st = s, save('railN', n), draw()) : start(n, 1); });
       $('rs').onclick = () => start(st.n, st.lv + 1);
       svg.onpointerdown = (e) => {
         const i = cellAt(svg, st.n, e);
         if (i < 0 || done) return;
         held = i; clearTimeout(timer);
+        if (st.n === 3) return;
         timer = setTimeout(() => { st.lock[i] = !st.lock[i]; held = -1; paint(); keep(); }, 450);
       };
       svg.onpointerup = (e) => {
         clearTimeout(timer);
         const i = cellAt(svg, st.n, e);
         if (done || i < 0 || i !== held || st.lock[i]) return;
-        held = -1; st.rot[i]++; const r = paint(); keep();
+        held = -1; st.rot[i]++;
+        if (st.n === 3) st.lock[i] = true;
+        const r = paint(); keep();
         if (r.order.length === st.n * st.n) win(r);
       };
       svg.onpointercancel = () => clearTimeout(timer);
@@ -153,8 +169,8 @@
     function size() { const s = Math.min(stage.clientWidth, stage.clientHeight) - 24; svg.style.width = svg.style.height = s + 'px'; }
     return {
       name: 'せんろつなぎ', sub: 'まわして つなぐ パズル',
-      help: 'マスを タップすると せんろが まわります。\nまんなかの えきから ぜんぶの マスを つなげたら かいつう！\n\nながおしすると マスを とめられます（もういちどで もどる）。',
-      open() { const n = load('railN', 5), s = load('rail' + n); s ? (st = s, draw()) : start(n, 1); },
+      help: '「はじめて」は きいろの マスを タッチ！\n\nマスを タップすると せんろが まわります。\nまんなかの えきから ぜんぶの マスを つなげたら かいつう！\n\nながおしすると マスを とめられます（もういちどで もどる）。',
+      open() { const n = load('railN', easy ? 3 : 5), s = load('rail' + n); s ? (st = s, draw()) : start(n, 1); },
       size, close() { cancelAnimationFrame(raf); clearTimeout(timer); },
     };
   })();
@@ -419,7 +435,15 @@
 
   /* ---------- しゃりょうきち ---------- */
   const yard = (() => {
-    let PACKS, YARD;
+    let PACKS, YARD, suggested;
+    const beginner = () => st.k === PACKS.length - 1;
+    const firstBoards = [
+      ['......', '......', 'AA....', '......', '......', '......'],
+      ['......', '...B..', 'AA.B..', '......', '......', '......'],
+      ['......', '......', '.AA.B.', '....B.', '......', '......'],
+      ['......', '..B...', 'AAB.C.', '....C.', '......', '......'],
+      ['......', '..B.C.', 'AAB.CD', '.....D', '......', '......'],
+    ].map((rows, i) => [rows.join(''), [1, 2, 2, 3, 4][i]]);
     // 最短解の最後の数手から練習問題を作る
     function practice([board], i) {
       const { ps, pos } = L.yardParse(board);
@@ -460,6 +484,8 @@
     function put(i, at) { const p = ps[i]; cars[i].style.transform = p.v ? `translate(${p.line * 100}px,${at * 100}px)` : `translate(${at * 100}px,${p.line * 100}px)`; }
     function paint() {
       st.pos.forEach((v, i) => put(i, v));
+      suggested = beginner() ? L.yardSolve(ps, st.pos)[0] : null;
+      cars.forEach((car, i) => car.classList.toggle('suggested', suggested?.i === i));
       $('ym').textContent = st.hist.length;
       $('yu').disabled = $('yr').disabled = !st.hist.length;
     }
@@ -469,10 +495,10 @@
       const line = (d) => `<path d="${d}" stroke="#fff" stroke-opacity=".13" stroke-width="3"/>`;
       stage.innerHTML = `<svg class="yard" viewBox="-14 -14 690 628"><rect x="-14" y="-14" width="628" height="628" rx="18" fill="#20262d"/><path d="M600 200H676V300H600Z" fill="#6b675f"/><image href="${ground()}" width="600" height="600"/>
         ${[1, 2, 3, 4, 5].map((v) => line(`M${v * 100} 0V600`) + line(`M0 ${v * 100}H600`)).join('')}
-        <path d="M0 232H676M0 268H676" stroke="#8c949c" stroke-width="6"/><path d="M622 228L650 250L622 272Z" fill="#ffd400" stroke="#14304f" stroke-width="4"/>${ps.map((p, i) => `<g class="car">${car(p, i)}</g>`).join('')}</svg>`;
+        <path d="M0 232H676M0 268H676" stroke="#8c949c" stroke-width="6"/><path d="M622 228L650 250L622 272Z" fill="#ffd400" stroke="#14304f" stroke-width="4"/>${ps.map((p, i) => `<g class="car">${car(p, i)}<rect class="guide" x="4" y="4" width="${(p.v ? 1 : p.len)*100-8}" height="${(p.v ? p.len : 1)*100-8}" rx="16"/></g>`).join('')}</svg>`;
       svg = stage.firstChild; cars = [...svg.querySelectorAll('.car')]; size();
       const r = recs(), won = YARD[st.k].filter(([s]) => r[s]).length, best = r[st.s];
-      panel.innerHTML = `<p>${st.lv + 1} もんめ${best ? (best.crown ? '　👑' : '　★') : ''}<br><span class="big"><span id="ym"></span> て</span><br>さいたん ${min()} て${best ? `<br>きろく ${best.m} て` : ''}</p>
+      panel.innerHTML = `<p>${st.lv + 1} もんめ${best ? (best.crown ? '　👑' : '　★') : ''}<br><span class="big"><span id="ym"></span> て</span><br>${beginner() ? 'きいろの わくを タッチ！' : 'さいたん ' + min() + ' て'}${best ? `<br>きろく ${best.m} て` : ''}</p>
         ${picks('k', PACKS.map((t, i) => [i, t]), st.k)}<button id="yl">もんだい ${won}／${YARD[st.k].length}</button>
         <div class="row"><button id="yu">1つ もどす</button><button id="yr">さいしょから</button></div><button id="yh">ヒント</button>`;
       onPick('k', resume);
@@ -494,7 +520,8 @@
         };
         el.onpointerup = el.onpointercancel = (e) => {
           if (!drag || drag.id !== e.pointerId) return;
-          const to = e.type === 'pointerup' ? Math.round(drag.at) : st.pos[i];
+          let to = e.type === 'pointerup' ? Math.round(drag.at) : st.pos[i];
+          if (e.type === 'pointerup' && suggested?.i === i && to === st.pos[i]) to = suggested.to;
           drag = null; el.classList.remove('drag'); move(i, to);
         };
       });
@@ -527,8 +554,8 @@
       r[st.s] = { m: Math.min(m, old?.m ?? Infinity), crown: crown || !!old?.crown };
       save('yardRec', r);
       timer = setTimeout(() => { cars[0].classList.add('out'); put(0, 7); }, calm ? 0 : 180);
-      const { k, lv } = st, last = lv + 1 >= YARD[k].length, lastPack = k + 1 >= PACKS.length;
-      const go = last ? (lastPack ? ['もんだいを えらぶ', choose] : ['つぎの むずかしさ', () => resume(k + 1)]) : ['つぎの もんだい', () => begin(k, lv + 1)];
+      const { k, lv } = st, last = lv + 1 >= YARD[k].length, lastPack = k + 1 >= PACKS.length - 1;
+      const go = last && beginner() && easy ? ['れんしゅうへ', () => resume(0)] : last ? (lastPack ? ['もんだいを えらぶ', choose] : ['つぎの むずかしさ', () => resume(k + 1)]) : ['つぎの もんだい', () => begin(k, lv + 1)];
       raf = requestAnimationFrame(function wait(t) {
         wait.t0 ??= t;
         if (t - wait.t0 < (calm ? 1 : 1000)) { raf = requestAnimationFrame(wait); return; }
@@ -538,7 +565,7 @@
     function size() { const w = Math.min(stage.clientWidth - 16, (stage.clientHeight - 16) * (690 / 628)); svg.style.width = w + 'px'; svg.style.height = (w * 628) / 690 + 'px'; }
     return {
       name: 'しゃりょうきち', sub: 'さいきょうの むずかしさ！ 120もん',
-      help: 'しろい しんかんせんを みぎの でぐちから だそう。\nでんしゃは ゆびで ひっぱると、まえと うしろにだけ うごきます。\n\nとても むずかしい パズルです。こまったら「ヒント」で 1て すすみます。\nヒントなしの さいたんで 👑 が もらえます。とちゅうでも じどうで ほぞんされます。',
+      help: '「はじめて」は きいろの わくの でんしゃを タッチ！\nしろい しんかんせんを みぎの でぐちから だそう。\nでんしゃは ゆびで ひっぱると、まえと うしろにだけ うごきます。\n\nこまったら「ヒント」で 1て すすみます。\nヒントなしの さいたんで 👑 が もらえます。とちゅうでも じどうで ほぞんされます。',
       open() {
         PACKS = ['むずかしい', 'げきむず', 'さいきょう'];
         YARD = window.YARD;
@@ -546,7 +573,9 @@
           PACKS.unshift('れんしゅう');
           YARD = [YARD[0].slice(0, 12).map(practice), ...YARD];
         }
-        resume(load('yardK', 0));
+        PACKS.push('はじめて');
+        YARD = [...YARD, firstBoards];
+        resume(load('yardK', easy ? PACKS.length - 1 : 0));
       },
       art() { cars.forEach((e, i) => { e.innerHTML = car(ps[i], i); }); },
       size, close() { cancelAnimationFrame(raf); clearTimeout(timer); drag = null; },
@@ -992,7 +1021,7 @@
   route();
 
   // いま動いている版。sw.js の VERSION と同じ番号にする（ずれるとテストが落ちる）
-  const APP_VERSION = 6;
+  const APP_VERSION = 7;
   $('ver').textContent = `バージョン ${APP_VERSION}`;
 
   /* 圏外で起動できるのは、Service Worker が全ファイルを保存し終えたときだけ */

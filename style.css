@@ -117,3 +117,6 @@ nav::after{content:"";justify-self:center;width:min(45%,90px);border:4px solid #
 @media(max-width:900px){.sky{top:-20px;left:auto;right:-160px;width:max(120vw,980px);max-width:none}}
 #easy{margin:8px 0 12px;text-shadow:none}
 #easy[aria-pressed=true]{background:var(--yel);color:var(--ink);border-color:var(--ink)}
+.rail.first .lock,.yard .guide{display:none}
+.rail.first .t:not(.locked) .bg{fill:#ffe45c;stroke:#ed9600;stroke-width:4}
+.yard .suggested .guide{display:block;fill:transparent;stroke:#ffd400;stroke-width:8;pointer-events:all}
