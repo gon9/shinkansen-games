@@ -124,3 +124,54 @@ test('圏外用: 画面が読むファイルは全部 Service Worker の保存�
   assert.ok(used.length >= 6);
   for (const f of used) assert.ok(files.includes(f), f);
 });
+
+test('マインスイーパー: 最初のマスのまわりは安全で、どの問題も推理だけで解ける', () => {
+  const r = L.rng(3);
+  let worst = 0;
+  for (const [n, m] of [[9, 10], [12, 24], [16, 45], [16, 60]]) for (let k = 0; k < 40; k++) {
+    const first = (r() * n * n) | 0, t = performance.now(), g = L.makeMines(n, m, first, r);
+    worst = Math.max(worst, performance.now() - t);
+    assert.equal(g.mines.reduce((a, b) => a + b, 0), m);
+    assert.ok(g.fair);
+    for (const j of [first, ...L.around(n)[first]]) assert.equal(g.mines[j], 0);
+  }
+  console.log('爆弾配置の最長 ms:', worst.toFixed(0));
+  assert.ok(worst < 1500);
+});
+
+test('マインスイーパー: 運まかせの盤面は不可と判定する', () => {
+  // 爆弾の壁にさえぎられて、手がかりの届かないマスがある
+  const mines = [0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 1, 1, 0, 0, 0, 0];
+  assert.equal(L.mineSolvable(mines, L.around(4), 12), false);
+});
+
+test('コマバトル: 必ず決着し、強い相手ほど勝ちにくい', () => {
+  const r = L.rng(9);
+  const wins = (k) => {
+    const v = L.RIVALS[k];
+    let w = 0;
+    for (let i = 0; i < 40; i++) {
+      const b = L.newKoma(L.komaTop(i % 4, -1, 0.8), L.komaTop(v.type, 1, 0.45 + k * 0.05, v.pow));
+      let want = [null, null];
+      for (let j = 0; !b.end; j++) {
+        assert.ok(j < 120 * 90);
+        if (j % 24 === 0) want = [L.komaThink(b, 0, 0.7, r), L.komaThink(b, 1, v.skill, r)];
+        L.stepKoma(b, want, 1 / 120);
+        for (const p of b.t) assert.ok(Number.isFinite(p.x) && Math.hypot(p.x, p.y) < 345 && p.s >= 0);
+      }
+      w += b.end.win === 0;
+    }
+    return w;
+  };
+  const [easy, hard] = [wins(0), wins(9)];
+  console.log(`コマ 勝ち/40: そよかぜ ${easy}　だいおう ${hard}`);
+  assert.ok(easy >= 32 && hard >= 1 && hard < 20);
+});
+
+test('コマバトル: ゲージが足りないと ひっさつは出ない', () => {
+  const b = L.newKoma(L.komaTop(0, -1, 1), L.komaTop(0, 1, 1));
+  assert.equal(L.komaDash(b, 0), false);
+  b.t[0].g = 100;
+  assert.equal(L.komaDash(b, 0), true);
+  assert.equal(b.t[0].g, 0);
+});

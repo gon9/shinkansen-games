@@ -18,7 +18,7 @@ h1{font-size:clamp(32px,5.4vw,56px);line-height:1.1;font-weight:800}
 #home header p{font-size:19px;font-weight:700;margin-top:6px}
 .train{position:relative;display:flex}
 .train::after{content:"";position:absolute;left:0;right:0;top:100%;height:26px;background:linear-gradient(#3b4754 0 10px,#aab6c1 10px 16px,#5d6b78 16px)}
-nav{flex:1;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:clamp(12px,1.8vw,24px);padding:26px 14px 92px max(20px,env(safe-area-inset-left));background:linear-gradient(#fbfcfd 0 calc(100% - 76px),#0d56b0 calc(100% - 76px) calc(100% - 46px),#fbfcfd calc(100% - 46px) calc(100% - 36px),#c9d3de calc(100% - 36px))}
+nav{flex:1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(12px,1.8vw,24px);padding:26px 14px 92px max(20px,env(safe-area-inset-left));background:linear-gradient(#fbfcfd 0 calc(100% - 76px),#0d56b0 calc(100% - 76px) calc(100% - 46px),#fbfcfd calc(100% - 46px) calc(100% - 36px),#c9d3de calc(100% - 36px))}
 .nose{width:19%;flex:none;display:block;margin-left:-1px;height:auto}
 nav button{border:0;background:none;padding:0;text-align:center;display:flex;flex-direction:column;gap:8px}
 nav svg{width:100%;display:block;border-radius:22px;border:6px solid #23384f;background:#bfe6f8}
@@ -83,8 +83,18 @@ nav small{font-size:14px;line-height:1.35;font-weight:500}
 .yard{display:block;touch-action:none}
 .yard .car{cursor:grab;transition:transform .16s}.yard .car.drag{transition:none}.yard .car.out{transition:transform .8s ease-in}
 #dlg>div{max-height:100%;overflow-y:auto}
-/* 縦持ちは2列なので、5本目は横長の1枚にする */
-@media(max-width:900px){nav button:nth-child(5){grid-column:1/-1;display:grid;grid-template-columns:170px 1fr;column-gap:14px;text-align:left}nav button:nth-child(5) svg{grid-row:1/3}nav button:nth-child(5) b{align-self:end}nav button:nth-child(5) small{align-self:start}}
 /* 窓が5つ並ぶと狭いので、単語の途中で折り返さない */
 nav b,nav small{word-break:keep-all;overflow-wrap:anywhere}
 @media(min-width:901px){nav b{font-size:clamp(15px,1.65vw,22px)}}
+/* ホームの窓は7つ。空いた場所には車両のドアを置く */
+nav{gap:14px clamp(12px,1.8vw,24px)}
+nav button{gap:4px}nav svg{aspect-ratio:16/9}
+nav::after{content:"";justify-self:center;width:min(45%,90px);border:4px solid #c9d3de;border-bottom-width:0;border-radius:14px 14px 0 0;background:linear-gradient(#17324f,#17324f) 50% 26%/46% 34% no-repeat #f1f5f8}
+@media(min-width:901px){#home header{min-height:clamp(120px,20vh,300px)}nav{padding-top:20px;padding-bottom:clamp(92px,13vw,150px)}}
+@media(min-width:600px) and (max-width:900px){nav{grid-template-columns:repeat(3,minmax(0,1fr))}nav::after{width:90px}}
+/* マインスイーパー */
+.mine{display:grid;gap:2px;background:#5d6b78;padding:4px;border-radius:10px;touch-action:none;line-height:1}
+.mine div{background:#5bb8ea;box-shadow:inset 0 3px 0 #9ad6f5,inset 0 -3px 0 #3592c6;border-radius:4px;display:grid;place-items:center;font-weight:800;overflow:hidden}
+.mine .o{background:#fbfcfd;box-shadow:none}.mine .hit{background:#f3a08f}.mine svg{width:70%;display:block}
+/* コマバトル */
+#panel .row button.num{flex:0 0 40px;padding:0;min-height:40px}

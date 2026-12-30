@@ -345,7 +345,168 @@
     return null;
   }
 
-  const api = { yardParse, yardGrid, yardRange, yardDone, yardKey, yardSolve, rng, turn, popcount, reach, makeRail, clue, clues, rowOf, colOf, solvable, PICS, makeLogic,
+  /* ---------- マインスイーパー ---------- */
+  const around = (n) => Array.from({ length: n * n }, (_, i) => {
+    const o = [], x = i % n, y = (i / n) | 0;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const a = x + dx, b = y + dy;
+      if ((dx || dy) && a >= 0 && b >= 0 && a < n && b < n) o.push(b * n + a);
+    }
+    return o;
+  });
+  const mineNums = (mines, nb) => nb.map((o) => o.reduce((a, j) => a + mines[j], 0));
+  /** i を開く。まわりに爆弾がなければ続けて開く。open を書きかえる */
+  function mineOpen(open, nums, nb, i) {
+    const q = [i];
+    while (q.length) {
+      const c = q.pop();
+      if (open[c]) continue;
+      open[c] = 1;
+      if (!nums[c]) q.push(...nb[c]);
+    }
+  }
+  /** first から始めて、あてずっぽうなしで全部開けられるか */
+  function mineSolvable(mines, nb, first) {
+    const N = mines.length, nums = mineNums(mines, nb), open = Array(N).fill(0), mark = Array(N).fill(0);
+    const total = mines.reduce((a, b) => a + b, 0);
+    mineOpen(open, nums, nb, first);
+    for (;;) {
+      let moved = false;
+      const decide = (cells, bombs) => {
+        if (bombs !== 0 && bombs !== cells.length) return;
+        for (const c of cells) { if (bombs) mark[c] = 1; else mineOpen(open, nums, nb, c); moved = true; }
+      };
+      const rule = (i) => {
+        const u = nb[i].filter((j) => !open[j] && !mark[j]);
+        return { u, r: nums[i] - nb[i].reduce((a, j) => a + mark[j], 0) };
+      };
+      for (let i = 0; i < N; i++) if (open[i] && nums[i]) { const { u, r } = rule(i); if (u.length) decide(u, r); }
+      if (moved) continue;
+      const rest = [];
+      for (let i = 0; i < N; i++) if (!open[i] && !mark[i]) rest.push(i);
+      if (!rest.length) return true;
+      decide(rest, total - mark.reduce((a, b) => a + b, 0));
+      if (moved) continue;
+      // 2つの数字を見くらべる（片方のマスがもう片方に全部ふくまれるとき、差の部分が決まる）
+      const rs = new Map();
+      for (const c of rest) for (const j of nb[c]) if (open[j] && !rs.has(j)) rs.set(j, rule(j));
+      search: for (const [, a] of rs) {
+        const near = new Set(nb[a.u[0]].filter((j) => rs.has(j)));
+        for (const j of near) {
+          const b = rs.get(j);
+          if (b.u.length <= a.u.length || !a.u.every((c) => b.u.includes(c))) continue;
+          decide(b.u.filter((c) => !a.u.includes(c)), b.r - a.r);
+          if (moved) break search;
+        }
+      }
+      if (!moved) return false;
+    }
+  }
+  /** 最初に開けたマスのまわりは安全で、推理だけで解ける配置を作る。見つからなければ fair: false */
+  function makeMines(n, count, first, rand = Math.random, tries = 3000) {
+    const nb = around(n), free = new Set([first, ...nb[first]]);
+    const cells = Array.from({ length: n * n }, (_, i) => i).filter((i) => !free.has(i));
+    for (let t = 1; ; t++) {
+      const mines = Array(n * n).fill(0);
+      for (let k = 0; k < count; k++) {
+        const j = k + ((rand() * (cells.length - k)) | 0);
+        [cells[k], cells[j]] = [cells[j], cells[k]];
+        mines[cells[k]] = 1;
+      }
+      const fair = mineSolvable(mines, nb, first);
+      if (fair || t >= tries) return { mines, fair, t };
+    }
+  }
+
+  /* ---------- コマバトル ---------- */
+  // 中心が (0,0)、半径 R のすりばち。ふちの3か所が切れていて、勢いよく当たると場外になる
+  const KOMA = { R: 300, r: 32, gaps: [-Math.PI / 2, Math.PI / 6, (Math.PI * 5) / 6], gap: 0.27 };
+  const KTYPES = [
+    { name: 'バランス', atk: 1.02, def: 1.02, sta: 1.02, spd: 1 },
+    { name: 'こうげき', atk: 1.13, def: 0.97, sta: 0.94, spd: 1.12 },
+    { name: 'ぼうぎょ', atk: 0.93, def: 1.15, sta: 1, spd: 0.92 },
+    { name: 'じきゅう', atk: 0.92, def: 0.97, sta: 1.2, spd: 0.97 },
+  ];
+  const RIVALS = [['そよかぜ', 0], ['こいし', 2], ['くるりん', 3], ['いなずま', 1], ['てっぺき', 2], ['つむじ', 3], ['かざん', 1], ['ふぶき', 0], ['りゅうじん', 1], ['だいおう', 0]]
+    .map(([name, type], i) => ({ name, type, pow: 0.8 + i * 0.035, skill: 0.1 + i * 0.1 }));
+  /** power は発射のうまさ 0〜1、pow は強さの倍率 */
+  function komaTop(type, side, power, pow = 1) {
+    const k = KTYPES[type];
+    return { type, atk: k.atk * pow, def: k.def * pow, sta: k.sta * pow, spd: k.spd, x: side * 170, y: -side * 60, vx: -side * 60, vy: side * (180 + 160 * power), s: 70 + 30 * power, g: 0, dash: 0, a: 0 };
+  }
+  const newKoma = (a, b) => ({ t: [a, b], time: 0, end: null });
+  /** want は各コマの行きたい場所（なければ null）。当たった場所の配列を返す */
+  function stepKoma(b, want, dt) {
+    const hits = [], { R, r } = KOMA;
+    if (b.end) return hits;
+    b.time += dt;
+    // 長引いたら回転が早く落ちるので、必ず決着する
+    const tired = 1 + Math.max(0, b.time - 35) / 10;
+    b.t.forEach((p, i) => {
+      const w = want[i], f = p.s / 100;
+      let ax = -p.x * 2.4 - p.y * 1.3 * f, ay = -p.y * 2.4 + p.x * 1.3 * f;
+      if (w && p.dash <= 0) {
+        const dx = w.x - p.x, dy = w.y - p.y, d = Math.hypot(dx, dy) || 1, k = (850 * p.spd * (0.45 + 0.55 * f) * Math.min(1, d / 70)) / d;
+        ax += dx * k; ay += dy * k;
+      }
+      const drag = Math.exp(-(p.dash > 0 ? 0.2 : 1.1) * dt);
+      p.vx = (p.vx + ax * dt) * drag; p.vy = (p.vy + ay * dt) * drag;
+      p.x += p.vx * dt; p.y += p.vy * dt;
+      p.dash = Math.max(0, p.dash - dt); p.g = Math.min(100, p.g + 3 * dt);
+      p.s -= ((w ? 2.9 : 2.4) * tired * dt) / p.sta;
+      p.a += (6 + p.s * 0.35) * dt;
+      const d = Math.hypot(p.x, p.y);
+      if (d > R - r) {
+        const nx = p.x / d, ny = p.y / d, v = p.vx * nx + p.vy * ny, at = Math.atan2(ny, nx);
+        const open = KOMA.gaps.some((g) => Math.abs(Math.atan2(Math.sin(at - g), Math.cos(at - g))) < KOMA.gap);
+        if (open && (v > 330 || d > R)) { if (d > R + r) b.end = { win: 1 - i, out: true }; } else {
+          p.x = nx * (R - r); p.y = ny * (R - r);
+          if (v > 0) { p.vx -= 1.7 * v * nx; p.vy -= 1.7 * v * ny; if (v > 80) p.s -= v * 0.002; }
+        }
+      }
+    });
+    const [p, q] = b.t;
+    let dx = q.x - p.x, dy = q.y - p.y;
+    const d = Math.hypot(dx, dy) || 0.01;
+    if (!b.end && d < r * 2) {
+      dx /= d; dy /= d;
+      const o = (r * 2 - d) / 2, u = Math.max(0, (p.vx - q.vx) * dx + (p.vy - q.vy) * dy);
+      p.x -= dx * o; p.y -= dy * o; q.x += dx * o; q.y += dy * o;
+      if (u > 5) {
+        const pa = p.atk * (p.dash > 0 ? 1.7 : 1), qa = q.atk * (q.dash > 0 ? 1.7 : 1), kick = 50 + u * 0.62;
+        const kp = (kick * qa) / p.def, kq = (kick * pa) / q.def;
+        // 横にも少しはじいて、同じ場所での押し合いを防ぐ
+        p.vx += -dx * kp - dy * kp * 0.35; p.vy += -dy * kp + dx * kp * 0.35;
+        q.vx += dx * kq + dy * kq * 0.35; q.vy += dy * kq - dx * kq * 0.35;
+        p.s -= ((0.18 + u * 0.0032) * qa) / p.def; q.s -= ((0.18 + u * 0.0032) * pa) / q.def;
+        p.g = Math.min(100, p.g + 4 + u * 0.02); q.g = Math.min(100, q.g + 4 + u * 0.02);
+        p.dash = q.dash = 0;
+        hits.push({ x: p.x + dx * r, y: p.y + dy * r, u });
+      }
+    }
+    for (const t of b.t) t.s = Math.max(0, t.s);
+    if (!b.end && (p.s <= 0 || q.s <= 0)) b.end = { win: p.s === q.s ? -1 : p.s > q.s ? 0 : 1, out: false };
+    return hits;
+  }
+  /** ひっさつ。ゲージがいっぱいなら相手へ突進する */
+  function komaDash(b, i) {
+    const p = b.t[i], q = b.t[1 - i];
+    if (p.g < 100 || b.end) return false;
+    const dx = q.x + q.vx * 0.15 - p.x, dy = q.y + q.vy * 0.15 - p.y, d = Math.hypot(dx, dy) || 1;
+    p.g = 0; p.dash = 0.6; p.vx = (dx / d) * 760; p.vy = (dy / d) * 760;
+    return true;
+  }
+  /** コンピューターの行き先。skill が低いほど、ぼんやりしている時間が長い */
+  function komaThink(b, i, skill, rand = Math.random) {
+    const p = b.t[i], q = b.t[1 - i];
+    if (p.g >= 100 && rand() < 0.02 + skill * 0.15) komaDash(b, i);
+    if (rand() > 0.25 + skill * 0.75) return rand() < 0.5 ? null : { x: (rand() - 0.5) * 300, y: (rand() - 0.5) * 300 };
+    // 真ん中がわに回りこんでから、相手を外へ押す
+    const lead = 0.12 + skill * 0.1, k = Math.hypot(p.x, p.y) > Math.hypot(q.x, q.y) + 30 ? 0.35 : 1;
+    return { x: (q.x + q.vx * lead) * k, y: (q.y + q.vy * lead) * k };
+  }
+
+  const api = { around, mineNums, mineOpen, mineSolvable, makeMines, KOMA, KTYPES, RIVALS, komaTop, newKoma, stepKoma, komaDash, komaThink, yardParse, yardGrid, yardRange, yardDone, yardKey, yardSolve, rng, turn, popcount, reach, makeRail, clue, clues, rowOf, colOf, solvable, PICS, makeLogic,
     newBoard, flips, moves, place, count, think, BOX, FOODS, newBento, stepBento, addFood };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Logic = api;
