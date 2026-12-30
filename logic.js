@@ -432,9 +432,23 @@
   /** power は発射のうまさ 0〜1、pow は強さの倍率 */
   function komaTop(type, side, power, pow = 1) {
     const k = KTYPES[type];
-    return { type, atk: k.atk * pow, def: k.def * pow, sta: k.sta * pow, spd: k.spd, x: side * 170, y: -side * 60, vx: -side * 60, vy: side * (180 + 160 * power), s: 70 + 30 * power, g: 0, dash: 0, a: 0 };
+    return { type, atk: k.atk * pow, def: k.def * pow, sta: k.sta * pow, spd: k.spd, x: side * 170, y: -side * 60, vx: -side * 60, vy: side * (180 + 160 * power), s: 70 + 30 * power, g: 0, dash: 0, a: 0, gone: null };
   }
-  const newKoma = (a, b) => ({ t: [a, b], time: 0, end: null });
+  /** コマが1つになるまで戦う。gone には消えた理由（'stop' 回転切れ / 'out' 場外）が入る */
+  const newKoma = (...t) => ({ t, time: 0, end: null });
+  /** 3人用の置き場所。画面の下・右上・左上に、出口と出口のあいだへ1人ずつ */
+  const KSEATS = [Math.PI / 2, -Math.PI / 6, (-Math.PI * 5) / 6];
+  function komaSeat(type, seat, power, pow = 1) {
+    const p = komaTop(type, 1, power, pow), a = KSEATS[seat], v = 180 + 160 * power;
+    return Object.assign(p, { x: Math.cos(a) * 180, y: Math.sin(a) * 180, vx: -Math.sin(a) * v - Math.cos(a) * 60, vy: Math.cos(a) * v - Math.sin(a) * 60 });
+  }
+  /** i から一番近い、まだ回っている相手。jitter で距離をぼかすと、同じ相手ばかり狙わなくなる */
+  function komaFoe(b, i, jitter = () => 1) {
+    const p = b.t[i];
+    let best = null, bd = Infinity;
+    b.t.forEach((q, j) => { const d = Math.hypot(q.x - p.x, q.y - p.y) * jitter(); if (j !== i && !q.gone && d < bd) { bd = d; best = q; } });
+    return best;
+  }
   /** want は各コマの行きたい場所（なければ null）。当たった場所の配列を返す */
   function stepKoma(b, want, dt) {
     const hits = [], { R, r } = KOMA;
@@ -443,6 +457,7 @@
     // 長引いたら回転が早く落ちるので、必ず決着する
     const tired = 1 + Math.max(0, b.time - 35) / 10;
     b.t.forEach((p, i) => {
+      if (p.gone) return;
       const w = want[i], f = p.s / 100;
       let ax = -p.x * 2.4 - p.y * 1.3 * f, ay = -p.y * 2.4 + p.x * 1.3 * f;
       if (w && p.dash <= 0) {
@@ -459,16 +474,23 @@
       if (d > R - r) {
         const nx = p.x / d, ny = p.y / d, v = p.vx * nx + p.vy * ny, at = Math.atan2(ny, nx);
         const open = KOMA.gaps.some((g) => Math.abs(Math.atan2(Math.sin(at - g), Math.cos(at - g))) < KOMA.gap);
-        if (open && (v > 330 || d > R)) { if (d > R + r) b.end = { win: 1 - i, out: true }; } else {
+        if (open && (v > 330 || d > R)) { if (d > R + r) p.gone = 'out'; } else {
           p.x = nx * (R - r); p.y = ny * (R - r);
           if (v > 0) { p.vx -= 1.7 * v * nx; p.vy -= 1.7 * v * ny; if (v > 80) p.s -= v * 0.002; }
         }
       }
     });
-    const [p, q] = b.t;
+    for (let i = 0; i < b.t.length; i++) for (let j = i + 1; j < b.t.length; j++) if (!b.t[i].gone && !b.t[j].gone) bump(b.t[i], b.t[j], hits);
+    for (const t of b.t) { t.s = Math.max(0, t.s); if (!t.gone && t.s <= 0) t.gone = 'stop'; }
+    const left = b.t.flatMap((t, i) => (t.gone ? [] : [i]));
+    if (left.length <= 1) b.end = { win: left.length ? left[0] : -1, out: b.t.some((t) => t.gone === 'out') };
+    return hits;
+  }
+  function bump(p, q, hits) {
+    const { r } = KOMA;
     let dx = q.x - p.x, dy = q.y - p.y;
     const d = Math.hypot(dx, dy) || 0.01;
-    if (!b.end && d < r * 2) {
+    if (d < r * 2) {
       dx /= d; dy /= d;
       const o = (r * 2 - d) / 2, u = Math.max(0, (p.vx - q.vx) * dx + (p.vy - q.vy) * dy);
       p.x -= dx * o; p.y -= dy * o; q.x += dx * o; q.y += dy * o;
@@ -484,21 +506,19 @@
         hits.push({ x: p.x + dx * r, y: p.y + dy * r, u });
       }
     }
-    for (const t of b.t) t.s = Math.max(0, t.s);
-    if (!b.end && (p.s <= 0 || q.s <= 0)) b.end = { win: p.s === q.s ? -1 : p.s > q.s ? 0 : 1, out: false };
-    return hits;
   }
   /** ひっさつ。ゲージがいっぱいなら相手へ突進する */
   function komaDash(b, i) {
-    const p = b.t[i], q = b.t[1 - i];
-    if (p.g < 100 || b.end) return false;
+    const p = b.t[i], q = komaFoe(b, i);
+    if (p.g < 100 || b.end || p.gone || !q) return false;
     const dx = q.x + q.vx * 0.15 - p.x, dy = q.y + q.vy * 0.15 - p.y, d = Math.hypot(dx, dy) || 1;
     p.g = 0; p.dash = 0.6; p.vx = (dx / d) * 760; p.vy = (dy / d) * 760;
     return true;
   }
   /** コンピューターの行き先。skill が低いほど、ぼんやりしている時間が長い */
   function komaThink(b, i, skill, rand = Math.random) {
-    const p = b.t[i], q = b.t[1 - i];
+    const p = b.t[i], q = komaFoe(b, i, b.t.length > 2 ? () => 0.7 + rand() * 0.6 : undefined);
+    if (!q || p.gone) return null;
     if (p.g >= 100 && rand() < 0.02 + skill * 0.15) komaDash(b, i);
     if (rand() > 0.25 + skill * 0.75) return rand() < 0.5 ? null : { x: (rand() - 0.5) * 300, y: (rand() - 0.5) * 300 };
     // 真ん中がわに回りこんでから、相手を外へ押す
@@ -506,7 +526,7 @@
     return { x: (q.x + q.vx * lead) * k, y: (q.y + q.vy * lead) * k };
   }
 
-  const api = { around, mineNums, mineOpen, mineSolvable, makeMines, KOMA, KTYPES, RIVALS, komaTop, newKoma, stepKoma, komaDash, komaThink, yardParse, yardGrid, yardRange, yardDone, yardKey, yardSolve, rng, turn, popcount, reach, makeRail, clue, clues, rowOf, colOf, solvable, PICS, makeLogic,
+  const api = { around, mineNums, mineOpen, mineSolvable, makeMines, KOMA, KTYPES, RIVALS, komaTop, KSEATS, komaSeat, newKoma, stepKoma, komaDash, komaThink, yardParse, yardGrid, yardRange, yardDone, yardKey, yardSolve, rng, turn, popcount, reach, makeRail, clue, clues, rowOf, colOf, solvable, PICS, makeLogic,
     newBoard, flips, moves, place, count, think, BOX, FOODS, newBento, stepBento, addFood };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Logic = api;

@@ -557,10 +557,10 @@
 
   /* ---------- コマバトル ---------- */
   const KCOL = [['#0d56b0', '#ffd400'], ['#d8402f', '#ffb52e'], ['#2e8540', '#b9e27c'], ['#7a4fb5', '#8fe0ea']];
-  /** コマを中心 (0,0) に描く。羽の数と形でタイプが分かる */
-  function drawKoma(c, type, mine) {
-    const [base, light] = KCOL[type], sub = mine ? light : '#14304f', R = 32, k = [4, 3, 8, 6][type];
-    c.fillStyle = mine ? '#7d8fa1' : '#14304f'; c.beginPath();
+  /** コマを中心 (0,0) に描く。羽の数と形でタイプが分かる。rival は黒っぽくして見分ける */
+  function drawKoma(c, type, [base, light], rival) {
+    const sub = rival ? '#14304f' : light, R = 32, k = [4, 3, 8, 6][type];
+    c.fillStyle = rival ? '#14304f' : '#7d8fa1'; c.beginPath();
     for (let i = 0; i < k * 2; i++) {
       const a = (i * Math.PI) / k, w = Math.PI / k;
       c.arc(0, 0, i % 2 ? R * 0.76 : R, a, a + w * (type === 1 ? 0.7 : 0.95));
@@ -569,41 +569,84 @@
     c.fillStyle = base; c.beginPath(); c.arc(0, 0, R * 0.74, 0, 7); c.fill();
     c.fillStyle = sub;
     for (let i = 0; i < k; i++) { c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, R * 0.64, (i * 2 * Math.PI) / k, ((i * 2 + 0.8) * Math.PI) / k); c.fill(); }
-    c.fillStyle = mine ? '#fff' : light; c.beginPath(); c.arc(0, 0, R * 0.3, 0, 7); c.fill();
-    c.fillStyle = mine ? '#0d56b0' : '#14304f'; c.beginPath(); c.arc(R * 0.1, 0, R * 0.12, 0, 7); c.fill();
+    c.fillStyle = rival ? light : '#fff'; c.beginPath(); c.arc(0, 0, R * 0.3, 0, 7); c.fill();
+    c.fillStyle = rival ? '#14304f' : base; c.beginPath(); c.arc(R * 0.1, 0, R * 0.12, 0, 7); c.fill();
   }
   const koma = (() => {
-    const W = 660, H = 770, CX = 330, CY = 436, { R, r: KR } = L.KOMA, WIN = 3;
-    let st, b, cv, c, raf, prev, acc, phase, clock, aim, want, foe, think, sparks, wait, scale, msg;
+    const W = 660, H = 770, CX = 330, CY = 436, { R, r: KR } = L.KOMA, WIN = 3, FONT = '"Hiragino Maru Gothic ProN",sans-serif';
+    const TEAM = [['あお', '#0d56b0', '#9ed0f5'], ['あか', '#d8402f', '#ffc2a8'], ['みどり', '#2e8540', '#b9e27c']];
+    let st, b, cv, c, raf, prev, acc, phase, clock, aim, shot, want, think, sparks, wait, scale, msg;
     const keep = () => save('koma', st);
     const rival = () => L.RIVALS[st.foe];
+    // 「3人で」では、人の数より後ろの席をコンピューターが受けもつ
+    const n = () => (st.mode ? 3 : 2), human = (i) => i < (st.mode ? st.men : 1), pts = () => (st.mode ? st.pt3 : st.pt);
+    const nameOf = (i) => (st.mode ? TEAM[i][0] : i ? rival().name : 'あなた');
+    const colors = (i) => (st.mode ? TEAM[i].slice(1) : KCOL[b.t[i].type]);
+    const make = (i, p) => (st.mode ? L.komaSeat(st.types[i], i, human(i) ? p : 0.55 + Math.random() * 0.4)
+      : i ? L.komaTop(rival().type, 1, 0.45 + st.foe * 0.05, rival().pow) : L.komaTop(st.type, -1, p));
     /** 1本ぶんの準備。発射の前はコマを見せておくだけ */
-    function round() { b = L.newKoma(L.komaTop(st.type, -1, 0), L.komaTop(rival().type, 1, 0, rival().pow)); phase = 'aim'; clock = 0; aim = null; want = [null, null]; think = 0; sparks = []; msg = ''; acc = 0; hud(); }
-    function match() { st.pt = [0, 0]; keep(); draw(); }
+    function round() {
+      phase = 'aim'; clock = 0; aim = Array(n()).fill(null); want = Array(n()).fill(null); shot = Array(n()).fill(null);
+      b = L.newKoma(...want.map((_, i) => make(i, 0))); think = 0; sparks = []; msg = ''; acc = 0; hud();
+    }
+    function match() { st[st.mode ? 'pt3' : 'pt'] = Array(n()).fill(0); keep(); draw(); }
+    /** 触った場所の席。3人のときは、自分の色のふちに近い側が自分の場所になる */
+    function seatAt(q) {
+      if (!st.mode) return 0;
+      const a = Math.atan2(q.y, q.x), far = (s) => Math.abs(Math.atan2(Math.sin(a - s), Math.cos(a - s)));
+      return [0, 1, 2].sort((i, j) => far(L.KSEATS[i]) - far(L.KSEATS[j]))[0];
+    }
     function draw() {
       cancelAnimationFrame(raf); prev = 0;
       stage.innerHTML = '<canvas aria-label="コマの スタジアム。タップで はっしゃ、ゆびで うごかします"></canvas>'; cv = stage.firstChild; c = cv.getContext('2d');
-      panel.innerHTML = `<p>あいて ${st.foe + 1}／${L.RIVALS.length}<br><span class="big">${rival().name}</span></p>
-        <button id="kd" class="go">ひっさつ！</button><p>じぶんの コマ</p>${picks('t', L.KTYPES.map((t, i) => [i, t.name]), st.type)}
-        <p>あいてを えらぶ</p>${picks('f', L.RIVALS.map((_, i) => [i, i + 1]), st.foe)}`;
+      const modes = picks('g', [[0, 'かちぬき'], [1, '3人で']], st.mode);
+      panel.innerHTML = st.mode
+        ? `${modes}<p>あそぶ ひと<br><small>たりない ぶんは コンピューター</small></p>${picks('h', [[1, '1人'], [2, '2人'], [3, '3人']], st.men)}
+          <p>コマ（おすと かわる）</p><div class="row">${TEAM.map(([t, col], i) => `<button class="team" data-c="${i}" style="border-color:${col};color:${col}">${t}${human(i) ? '' : '（コン）'}：${L.KTYPES[st.types[i]].name}</button>`).join('')}</div>`
+        : `${modes}<p>あいて ${st.foe + 1}／${L.RIVALS.length}<br><span class="big">${rival().name}</span></p>
+          <button id="kd" class="go">ひっさつ！</button><p>じぶんの コマ</p>${picks('t', L.KTYPES.map((t, i) => [i, t.name]), st.type)}
+          <p>あいてを えらぶ</p>${picks('f', L.RIVALS.map((_, i) => [i, i + 1]), st.foe)}`;
+      onPick('g', (g) => { st.mode = g; match(); if (g && !load('seen.koma3')) { save('seen.koma3', 1); dialog('3人で あそぶ', HELP3, [['あそぶ']]); } });
+      onPick('h', (h) => { st.men = h; match(); });
+      onPick('c', (i) => { st.types[i] = (st.types[i] + 1) % L.KTYPES.length; match(); });
       onPick('t', (t) => { st.type = t; match(); });
       onPick('f', (f) => { st.foe = f; match(); });
       panel.querySelectorAll('[data-f]').forEach((e) => { e.disabled = +e.dataset.f > st.beat; e.classList.add('num'); });
-      $('kd').onclick = () => { if (phase === 'fight') L.komaDash(b, 0); };
+      if ($('kd')) $('kd').onclick = () => { if (phase === 'fight') L.komaDash(b, 0); };
       const at = (e) => { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) / scale - CX, y: (e.clientY - r.top) / scale - CY }; };
       cv.onpointerdown = (e) => {
-        if (phase === 'aim') { launch(); return; }
-        cv.setPointerCapture(e.pointerId); aim = { id: e.pointerId, ...at(e) };
+        const q = at(e), i = seatAt(q);
+        if (!human(i)) return;
+        if (phase === 'aim') { launch(i); return; }
+        if (phase !== 'fight' || aim[i]) return;
+        cv.setPointerCapture(e.pointerId); aim[i] = { id: e.pointerId, ...q, sx: q.x, sy: q.y, far: 0, t: clock };
       };
-      cv.onpointermove = (e) => { if (aim?.id === e.pointerId) Object.assign(aim, at(e)); };
-      cv.onpointerup = cv.onpointercancel = (e) => { if (aim?.id === e.pointerId) aim = null; };
+      cv.onpointermove = (e) => { const a = aim.find((v) => v?.id === e.pointerId); if (a) { Object.assign(a, at(e)); a.far = Math.max(a.far, Math.hypot(a.x - a.sx, a.y - a.sy)); } };
+      cv.onpointerup = cv.onpointercancel = (e) => {
+        const i = aim.findIndex((v) => v?.id === e.pointerId);
+        if (i < 0) return;
+        // 3人のときはボタンを押しに行けないので、ちょんと触るのを ひっさつ にする
+        if (st.mode && e.type === 'pointerup' && phase === 'fight' && aim[i].far < 14 && clock - aim[i].t < 0.3) L.komaDash(b, i);
+        aim[i] = null;
+      };
       size(); round(); raf = requestAnimationFrame(loop);
     }
+    /** 3人のときは、指を置いた所からずらした向きへ動く（自分の手元だけで操作できる） */
+    function goal(i) {
+      const a = aim[i], p = b.t[i];
+      if (!a || !st.mode) return a;
+      const dx = a.x - a.sx, dy = a.y - a.sy;
+      return Math.hypot(dx, dy) < 8 ? null : { x: p.x + dx * 2.5, y: p.y + dy * 2.5 };
+    }
     const needle = () => Math.sin(clock * 3.6); // -1〜1。まんなかが最高
-    function launch() {
-      const p = 1 - Math.abs(needle()), v = rival();
-      b = L.newKoma(L.komaTop(st.type, -1, p), L.komaTop(v.type, 1, 0.45 + st.foe * 0.05, v.pow));
-      phase = 'fight'; clock = 0; msg = p > 0.85 ? 'さいこうの はっしゃ！' : p > 0.5 ? 'いい はっしゃ！' : 'はっしゃ！';
+    /** 遊ぶ人がみんなタップしたら始まる */
+    function launch(i) {
+      if (shot[i] !== null) return;
+      shot[i] = 1 - Math.abs(needle());
+      if (shot.some((v, k) => human(k) && v === null)) return;
+      b = L.newKoma(...shot.map((p, k) => make(k, p)));
+      const p = shot[0];
+      phase = 'fight'; clock = 0; msg = st.mode ? 'はっしゃ！' : p > 0.85 ? 'さいこうの はっしゃ！' : p > 0.5 ? 'いい はっしゃ！' : 'はっしゃ！';
     }
     function hud() { const e = $('kd'); if (e) e.disabled = phase !== 'fight' || b.t[0].g < 100; }
     function loop(t) {
@@ -613,8 +656,9 @@
       clock += dt;
       if (phase === 'fight') {
         acc += dt; think -= dt;
-        if (think <= 0) { think = 0.2; want[1] = L.komaThink(b, 1, rival().skill); }
-        want[0] = aim;
+        const fresh = think <= 0;
+        if (fresh) think = 0.2;
+        b.t.forEach((p, i) => { if (human(i)) want[i] = goal(i); else if (fresh) want[i] = L.komaThink(b, i, st.mode ? 0.6 : rival().skill); });
         while (acc >= 1 / 120) { acc -= 1 / 120; for (const h of L.stepKoma(b, want, 1 / 120)) sparks.push({ ...h, t: 0 }); }
         if (b.end) finish();
         hud();
@@ -623,17 +667,18 @@
       paint();
     }
     function finish() {
-      phase = 'end'; wait = 1.2; aim = null;
+      phase = 'end'; wait = 1.2; aim.fill(null);
       const { win, out } = b.end;
-      if (win >= 0) st.pt[win] += out ? 2 : 1;
-      msg = win < 0 ? 'ひきわけ' : out ? 'じょうがい！ 2てん' : 'スピンぎれ！ 1てん';
+      if (win >= 0) pts()[win] += !st.mode && out ? 2 : 1;
+      msg = win < 0 ? 'ひきわけ' : st.mode ? `${nameOf(win)}が のこった！` : out ? 'じょうがい！ 2てん' : 'スピンぎれ！ 1てん';
       keep();
     }
     function result() {
-      const [me, you] = st.pt, w = b.end.win, sc = `あなた ${me}　${rival().name} ${you}`;
-      if (Math.max(me, you) < WIN) { dialog(w < 0 ? 'ひきわけ' : w === 0 ? 'とった！' : 'とられた…', `${msg}\n${sc}\n${WIN}てん とったら かち。`, [['つぎの しょうぶ', round]]); phase = 'wait'; return; }
       phase = 'wait';
-      const won = me > you, last = st.foe === L.RIVALS.length - 1;
+      const pt = pts(), w = b.end.win, sc = pt.map((v, i) => `${nameOf(i)} ${v}`).join('　');
+      if (Math.max(...pt) < WIN) { dialog(w < 0 ? 'ひきわけ' : st.mode ? msg : w === 0 ? 'とった！' : 'とられた…', `${st.mode ? '' : msg + '\n'}${sc}\n${WIN}てん とったら かち。`, [['つぎの しょうぶ', round]]); return; }
+      if (st.mode) { st.pt3 = [0, 0, 0]; keep(); dialog(`${nameOf(w)}の ゆうしょう！ 👑`, sc, [['もういちど', draw]]); return; }
+      const won = w === 0, last = st.foe === L.RIVALS.length - 1;
       if (won) st.beat = Math.max(st.beat, st.foe + 1);
       const name = rival().name;
       st.pt = [0, 0]; if (won && !last) st.foe++;
@@ -641,43 +686,51 @@
       dialog(won ? (last ? 'チャンピオン！ 👑' : 'かち！') : 'まけ…', `${sc}\n${won ? (last ? 'ぜんいんに かちました！' : `つぎは「${rival().name}」が あいてです。`) : `${name}は つよい！ コマの タイプを かえて みよう。`}`, [[won && !last ? 'つぎの あいて' : 'もういちど', draw]]);
     }
     function paint() {
-      const d = cv.width / W;
+      const d = cv.width / W, k = n(), w = k === 3 ? 196 : 290;
       c.setTransform(d, 0, 0, d, 0, 0); c.clearRect(0, 0, W, H);
       c.textBaseline = 'middle'; c.lineCap = 'butt';
       // のこり回転とゲージ
       b.t.forEach((p, i) => {
-        const x = i ? 350 : 20, w = 290;
-        c.fillStyle = '#14304f'; c.font = '700 22px "Hiragino Maru Gothic ProN",sans-serif'; c.textAlign = i ? 'right' : 'left';
-        c.fillText(i ? rival().name : 'あなた', i ? x + w : x, 18);
-        for (let k = 0; k < WIN; k++) { c.fillStyle = k < st.pt[i] ? '#ffd400' : '#fff'; c.strokeStyle = '#14304f'; c.lineWidth = 2; c.beginPath(); c.arc(i ? x + 12 + k * 26 : x + w - 12 - k * 26, 18, 9, 0, 7); c.fill(); c.stroke(); }
+        const x = 20 + i * (k === 3 ? 212 : 330), flip = k === 2 && i === 1, col = colors(i)[0];
+        c.fillStyle = st.mode ? col : '#14304f'; c.font = `700 22px ${FONT}`; c.textAlign = flip ? 'right' : 'left';
+        c.fillText(nameOf(i), flip ? x + w : x, 18);
+        for (let q = 0; q < WIN; q++) { c.fillStyle = q < pts()[i] ? '#ffd400' : '#fff'; c.strokeStyle = '#14304f'; c.lineWidth = 2; c.beginPath(); c.arc(flip ? x + 12 + q * 26 : x + w - 12 - q * 26, 18, 9, 0, 7); c.fill(); c.stroke(); }
         c.fillStyle = '#b9cfe0'; c.fillRect(x, 38, w, 22); c.fillRect(x, 64, w, 10);
         const s = (w * p.s) / 100, g = (w * p.g) / 100;
-        c.fillStyle = p.s > 30 ? KCOL[p.type][0] : '#d0342c'; c.fillRect(i ? x + w - s : x, 38, s, 22);
-        c.fillStyle = p.g >= 100 ? '#ffb52e' : '#6b8299'; c.fillRect(i ? x + w - g : x, 64, g, 10);
+        c.fillStyle = p.s > 30 || st.mode ? col : '#d0342c'; c.fillRect(flip ? x + w - s : x, 38, s, 22);
+        c.fillStyle = p.g >= 100 ? '#ffb52e' : '#6b8299'; c.fillRect(flip ? x + w - g : x, 64, g, 10);
       });
       c.save(); c.translate(CX, CY);
       const disc = (q, f) => { c.fillStyle = f; c.beginPath(); c.arc(0, 0, q, 0, 7); c.fill(); };
+      const arc = (q, lw, f, a0, a1) => { c.strokeStyle = f; c.lineWidth = lw; c.beginPath(); c.arc(0, 0, q, a0, a1); c.stroke(); };
       disc(R + 24, '#14304f');
-      c.strokeStyle = '#d8573f'; c.lineWidth = 26; for (const g of L.KOMA.gaps) { c.beginPath(); c.arc(0, 0, R + 12, g - L.KOMA.gap, g + L.KOMA.gap); c.stroke(); }
+      if (st.mode) L.KSEATS.forEach((a, i) => { const h = Math.PI / 3 - L.KOMA.gap; arc(R + 12, 24, TEAM[i][1], a - h, a + h); if (b.t[i].g >= 100 && !b.t[i].gone) arc(R + 12, 10, '#ffd400', a - h, a + h); });
+      for (const g of L.KOMA.gaps) arc(R + 12, 26, st.mode ? '#e3f1fa' : '#d8573f', g - L.KOMA.gap, g + L.KOMA.gap);
       disc(R, '#dbe8f2'); disc(R * 0.76, '#c9dbe9'); disc(R * 0.5, '#b5cde0'); disc(R * 0.22, '#a2c0d8');
-      if (aim && phase === 'fight') { c.strokeStyle = '#0d56b0'; c.lineWidth = 4; c.beginPath(); c.arc(aim.x, aim.y, 20, 0, 7); c.stroke(); }
-      const order = b.end?.out ? [b.end.win] : [0, 1];
-      for (const i of order) {
-        const p = b.t[i], tilt = p.s < 25 ? (1 - p.s / 25) * 0.22 : 0;
-        c.save(); c.translate(p.x, p.y);
+      if (phase === 'fight') aim.forEach((a, i) => {
+        if (!a) return;
+        c.strokeStyle = st.mode ? TEAM[i][1] : '#0d56b0'; c.lineWidth = 4;
+        if (st.mode) { c.beginPath(); c.arc(a.sx, a.sy, 34, 0, 7); c.moveTo(a.sx, a.sy); c.lineTo(a.x, a.y); c.stroke(); }
+        c.beginPath(); c.arc(a.x, a.y, 20, 0, 7); c.stroke();
+      });
+      b.t.forEach((p, i) => {
+        if (p.gone === 'out') return;
+        const tilt = p.s < 25 ? (1 - p.s / 25) * 0.22 : 0;
+        c.save(); c.translate(p.x, p.y); if (p.gone && !b.end) c.globalAlpha = 0.35;
         c.fillStyle = '#14304f33'; c.beginPath(); c.ellipse(4, 9, KR, KR * 0.9, 0, 0, 7); c.fill();
         if (p.dash > 0) { c.strokeStyle = '#ffb52e'; c.lineWidth = 8; c.beginPath(); c.arc(0, 0, KR + 8, 0, 7); c.stroke(); }
         c.rotate(clock * 9); c.scale(1, 1 - tilt); c.rotate(-clock * 9 + p.a);
-        drawKoma(c, p.type, i === 0); c.restore();
-        if (i === 0) { c.fillStyle = '#0d56b0'; c.beginPath(); c.moveTo(p.x - 10, p.y - KR - 22); c.lineTo(p.x + 10, p.y - KR - 22); c.lineTo(p.x, p.y - KR - 8); c.fill(); }
-      }
-      c.strokeStyle = '#fff'; for (const s of sparks) { c.globalAlpha = 1 - s.t / 0.3; c.lineWidth = 4; const q = (14 + Math.min(50, s.u * 0.08)) * (0.5 + s.t * 3); c.beginPath(); for (let k = 0; k < 8; k++) { const a = k * 0.785 + s.u; c.moveTo(s.x + Math.cos(a) * q * 0.5, s.y + Math.sin(a) * q * 0.5); c.lineTo(s.x + Math.cos(a) * q, s.y + Math.sin(a) * q); } c.stroke(); } c.globalAlpha = 1;
-      c.textAlign = 'center'; c.font = '800 40px "Hiragino Maru Gothic ProN",sans-serif'; c.lineWidth = 8; c.lineJoin = 'round';
-      const say = (t, y) => { c.strokeStyle = '#fff'; c.strokeText(t, 0, y); c.fillStyle = '#14304f'; c.fillText(t, 0, y); };
+        drawKoma(c, p.type, colors(i), !st.mode && i > 0); c.restore();
+        if (!st.mode && i === 0) { c.fillStyle = '#0d56b0'; c.beginPath(); c.moveTo(p.x - 10, p.y - KR - 22); c.lineTo(p.x + 10, p.y - KR - 22); c.lineTo(p.x, p.y - KR - 8); c.fill(); }
+      });
+      c.strokeStyle = '#fff'; for (const s of sparks) { c.globalAlpha = 1 - s.t / 0.3; c.lineWidth = 4; const q = (14 + Math.min(50, s.u * 0.08)) * (0.5 + s.t * 3); c.beginPath(); for (let v = 0; v < 8; v++) { const a = v * 0.785 + s.u; c.moveTo(s.x + Math.cos(a) * q * 0.5, s.y + Math.sin(a) * q * 0.5); c.lineTo(s.x + Math.cos(a) * q, s.y + Math.sin(a) * q); } c.stroke(); } c.globalAlpha = 1;
+      const say = (t, y, z = 40) => { c.textAlign = 'center'; c.font = `800 ${z}px ${FONT}`; c.lineWidth = 8; c.lineJoin = 'round'; c.strokeStyle = '#fff'; c.strokeText(t, 0, y); c.fillStyle = '#14304f'; c.fillText(t, 0, y); };
       if (phase === 'aim') {
-        say('タップで はっしゃ！', -40);
+        say(st.mode ? 'じぶんの いろの まえを タップ！' : 'タップで はっしゃ！', -40, st.mode ? 28 : 40);
         for (const [q, f] of [[200, '#fff'], [100, '#ffd400'], [30, '#d8573f']]) { c.fillStyle = f; c.fillRect(-q, 10, q * 2, 34); }
         c.strokeStyle = '#14304f'; c.lineWidth = 4; c.strokeRect(-200, 10, 400, 34); c.fillStyle = '#14304f'; c.fillRect(needle() * 194 - 6, 0, 12, 54);
+        // それぞれの席から読める向きで、タップしたかどうかを出す
+        if (st.mode) L.KSEATS.forEach((a, i) => { if (!human(i)) return; c.save(); c.rotate(a - Math.PI / 2); say(shot[i] === null ? 'ここを タップ' : 'OK！', R - 34, 26); c.restore(); });
       } else if (phase === 'end' || (phase === 'fight' && clock < 1)) say(msg, -90);
       c.restore();
     }
@@ -686,11 +739,12 @@
       const q = Math.min(2, devicePixelRatio || 1);
       cv.style.width = W * scale + 'px'; cv.style.height = H * scale + 'px'; cv.width = W * scale * q; cv.height = H * scale * q;
     }
+    const HELP3 = 'iPadを まんなかに おいて、じぶんの いろの まえに すわろう。\n\n① みんなが タップすると はっしゃ！\n② じぶんの まえに ゆびを おいて、ずらした ほうへ コマが うごきます。\n③ ふちが きいろく ひかったら、ちょんと タップで「ひっさつ！」\n\nさいごまで のこった ひとが 1てん。3てんで ゆうしょう！';
     return {
-      name: 'コマバトル', sub: 'コマを ぶつけて たたかう',
-      help: 'まんなかで タップすると、つよく はっしゃ できます。\nスタジアムを ゆびで おさえると、コマが そこへ むかいます。\n\nあいての かいてんを とめたら 1てん。あかい すきまから そとへ だしたら 2てん。3てんで かち！\nゲージが いっぱいに なったら「ひっさつ！」で とつげき！',
-      open() { st = load('koma', { type: 0, foe: 0, beat: 0, pt: [0, 0] }); draw(); },
-      size, close() { cancelAnimationFrame(raf); }, hide() { prev = 0; aim = null; },
+      name: 'コマバトル', sub: 'ひとりでも 3人でも',
+      get help() { return st?.mode ? HELP3 : 'まんなかで タップすると、つよく はっしゃ できます。\nスタジアムを ゆびで おさえると、コマが そこへ むかいます。\n\nあいての かいてんを とめたら 1てん。あかい すきまから そとへ だしたら 2てん。3てんで かち！\nゲージが いっぱいに なったら「ひっさつ！」で とつげき！'; },
+      open() { st = { type: 0, foe: 0, beat: 0, pt: [0, 0], mode: 0, men: 3, types: [0, 1, 2], pt3: [0, 0, 0], ...load('koma', {}) }; draw(); },
+      size, close() { cancelAnimationFrame(raf); }, hide() { prev = 0; aim.fill(null); },
     };
   })();
 
@@ -715,7 +769,7 @@
     $('i-bento').setAttribute('href', k.toDataURL());
     x.fillStyle = '#14304f'; x.fillRect(0, 0, 200, 150);
     for (const [r, f] of [[96, '#dbe8f2'], [70, '#c9dbe9'], [42, '#b5cde0']]) { x.fillStyle = f; x.beginPath(); x.arc(100, 75, r, 0, 7); x.fill(); }
-    for (const [t, cx, cy, a] of [[1, 68, 88, 0.4], [0, 133, 62, 1]]) { x.save(); x.translate(cx, cy); x.scale(1.1, 1.1); x.rotate(a); drawKoma(x, t, !t); x.restore(); }
+    for (const [t, cx, cy, a] of [[1, 68, 88, 0.4], [0, 133, 62, 1]]) { x.save(); x.translate(cx, cy); x.scale(1.1, 1.1); x.rotate(a); drawKoma(x, t, KCOL[t]); x.restore(); }
     x.strokeStyle = '#ffb52e'; x.lineWidth = 4; x.beginPath(); for (let i = 0; i < 8; i++) { const a = i * 0.785 + 0.4; x.moveTo(100 + Math.cos(a) * 7, 75 + Math.sin(a) * 7); x.lineTo(100 + Math.cos(a) * 17, 75 + Math.sin(a) * 17); } x.stroke();
     $('i-koma').setAttribute('href', k.toDataURL());
   }
@@ -745,7 +799,18 @@
   const net = (t) => { $('net').textContent = t; };
   net('この画面を とじなければ、トンネルでも あそべます。');
   if ('serviceWorker' in navigator && isSecureContext) {
-    navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready)
-      .then(() => net('ほぞん ずみ。電波が なくても ひらけます。')).catch(() => { /* 使えない場所では上の案内のまま */ });
+    const sw = navigator.serviceWorker;
+    let pressed = false;
+    sw.addEventListener('controllerchange', () => { if (pressed) location.reload(); });
+    sw.register('sw.js').then((reg) => {
+      // 新しい版の保存が終わったら知らせる。最初の保存（まだ前の版がない）では出さない
+      const offer = () => { if (reg.waiting && sw.controller) $('upd').hidden = false; };
+      const follow = () => reg.installing?.addEventListener('statechange', offer);
+      reg.addEventListener('updatefound', follow); follow(); offer();
+      $('update').onclick = () => { pressed = true; if (reg.waiting) reg.waiting.postMessage('go'); else location.reload(); };
+      // 閉じずにホーム画面から戻ってきたときも、新しい版を確かめる（圏外なら何もしない）
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
+      return sw.ready;
+    }).then(() => net('ほぞん ずみ。電波が なくても ひらけます。')).catch(() => { /* 使えない場所では上の案内のまま */ });
   }
 }

@@ -8,4 +8,5 @@ iPad で移動中に遊ぶ7本（せんろつなぎ / おえかきロジック /
 - しゃりょうきちの問題を作り直す: `node tools/make-yard.js 60`（`yard-levels.js` を上書き。全コアを60秒使う）
 - 公開先: https://gon9.github.io/shinkansen-games/ （GitHub Pages。`main` に push すると反映される）
 - 配信するファイルを変えたら `sw.js` の `VERSION` を上げる。上げないと iPad に古い版が残る。
+- 新しい版の保存が終わると、ホームに「きりかえる」ボタンが出る。押すまでは前の版のまま動く。
 - 圏外での起動（Service Worker）には HTTPS での配信が必要。`http://` の LAN 配信では効かない。

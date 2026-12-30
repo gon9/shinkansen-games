@@ -175,3 +175,20 @@ test('コマバトル: ゲージが足りないと ひっさつは出ない', ()
   assert.equal(L.komaDash(b, 0), true);
   assert.equal(b.t[0].g, 0);
 });
+
+test('コマバトル: 3人戦は最後の1つまで続き、どの席も勝てる', () => {
+  const r = L.rng(4), wins = [0, 0, 0];
+  for (let i = 0; i < 90; i++) {
+    const b = L.newKoma(...[0, 1, 2].map((s) => L.komaSeat(0, s, 0.8)));
+    let want = [];
+    for (let j = 0; !b.end; j++) {
+      assert.ok(j < 120 * 90);
+      if (j % 24 === 0) want = [0, 1, 2].map((k) => L.komaThink(b, k, 0.6, r));
+      L.stepKoma(b, want, 1 / 120);
+      if (!b.end) assert.ok(b.t.filter((t) => !t.gone).length >= 2);
+    }
+    if (b.end.win >= 0) { wins[b.end.win]++; assert.equal(b.t[b.end.win].gone, null); }
+  }
+  console.log('3人戦 席ごとの勝ち:', wins.join(' '));
+  assert.ok(Math.min(...wins) >= 12);
+});
