@@ -551,7 +551,42 @@
     return { x: (q.x + q.vx * lead) * k, y: (q.y + q.vy * lead) * k };
   }
 
-  const api = { around, mineNums, mineOpen, mineSolvable, makeMines, KOMA, KTYPES, KSPECIAL, RIVALS, komaTop, KSEATS, komaSeat, newKoma, stepKoma, komaDash, komaThink, yardParse, yardGrid, yardRange, yardDone, yardKey, yardSolve, rng, turn, popcount, reach, makeRail, clue, clues, rowOf, colOf, solvable, PICS, makeLogic,
+  // 光は x の小さい側から進む。同じ列の積み木は影が重なる。
+  function shadowProfile(rows) {
+    return rows[0].map((_, y) => Math.max(...rows.map(row => row[y])));
+  }
+  function shadowPuzzle(level, easy) {
+    const rand = rng(level * 131 + (easy ? 1 : 0));
+    const pick = n => Math.floor(rand() * n);
+    const intro = easy ? [[[2, 1]], [[1, 2]], [[1, 2, 1]], [[2, 1], [1, 2]]]
+      : [[[2, 1, 1], [1, 1, 2]], [[1, 2, 1], [2, 1, 1]]];
+    const width = easy ? 3 : level < 6 ? 3 : 4;
+    const rows = intro[level - 1] || Array.from({ length: easy || level < 6 ? 2 : 3 },
+      () => Array(width).fill(0));
+    if (level > intro.length) {
+      for (let y = 0; y < width; y++) {
+        const high = 1 + pick(easy ? 2 : 3);
+        rows[0][y] = 1;
+        const x = pick(rows.length);
+        if (x === 2) rows[1][y] = 1;
+        rows[x][y] = high;
+        if (!easy && rand() < .5) rows[1][y] ||= 1;
+      }
+    }
+    const answer = shadowProfile(rows);
+    const choices = [answer];
+    const start = pick(answer.length);
+    for (let i = 0; i < (easy ? 1 : 2); i++) {
+      const other = answer.slice(), y = (start + i) % other.length;
+      other[y] += other[y] === 1 ? 1 : -1;
+      choices.push(other);
+    }
+    const correct = pick(choices.length);
+    [choices[0], choices[correct]] = [choices[correct], choices[0]];
+    return { rows, choices, correct };
+  }
+
+  const api = { shadowProfile, shadowPuzzle, around, mineNums, mineOpen, mineSolvable, makeMines, KOMA, KTYPES, KSPECIAL, RIVALS, komaTop, KSEATS, komaSeat, newKoma, stepKoma, komaDash, komaThink, yardParse, yardGrid, yardRange, yardDone, yardKey, yardSolve, rng, turn, popcount, reach, makeRail, clue, clues, rowOf, colOf, solvable, PICS, makeLogic,
     newBoard, flips, moves, place, count, think, BOX, FOODS, newBento, stepBento, addFood };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Logic = api;

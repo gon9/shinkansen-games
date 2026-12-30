@@ -962,11 +962,96 @@
     };
   })();
 
+  /* ---------- シャドーライト ---------- */
+  const shadow = (() => {
+    let level, puzzle, solved, hint;
+    const colors = [
+      ['#8ef2ff', '#26bade', '#126cb6'],
+      ['#ffed99', '#ffb731', '#eb6929'],
+      ['#ffbcd9', '#ff658e', '#bd395e'],
+    ];
+    // x は光の進む方向、y はスクリーンの横方向、z は高さ
+    function scene(rows, reveal) {
+      const w = rows[0].length, d = rows.length;
+      const point = (x, y, z) => [350 + (x === wall ? 70 : 0) + 55 * (x - d / 2) + 48 * (y - w / 2),
+        302 + 23 * (x - d / 2) - 27 * (y - w / 2) - 68 * z];
+      const face = (pts, fill, stroke = '#132754', thickness = 3) =>
+        `<polygon points="${pts.map(p => point(...p)).join(' ')}" fill="${fill}" stroke="${stroke}" stroke-width="${thickness}" stroke-linejoin="round"/>`;
+      const wall = d / 2 + 4.2;
+      const screen = (a, b, h, color, edge) => face([[wall,a,0],[wall,b,0],[wall,b,h],[wall,a,h]], color, edge);
+      const profile = L.shadowProfile(rows);
+      let drawing = `<defs><linearGradient id="beam"><stop stop-color="#fff6a6" stop-opacity=".8"/><stop offset="1" stop-color="#fff6a6" stop-opacity=".08"/></linearGradient></defs>
+        <path d="M119 95L780 70V465L91 165Z" fill="url(#beam)"/>
+        <g transform="translate(105 130) rotate(22)"><rect x="-90" y="-21" width="75" height="42" rx="12" fill="#ffad28" stroke="#301e42" stroke-width="4"/>
+        <path d="M-44-24L0-38V38L-44 24Z" fill="#ffdb51" stroke="#301e42" stroke-width="4"/>
+        <ellipse rx="12" ry="38" fill="#fffde2" stroke="#ffcd32" stroke-width="4"/><circle cx="-62" r="8" fill="#26395a"/>
+        <path d="M28 0H77M60-16L77 0L60 16" stroke="#fff" stroke-width="9" stroke-linecap="round" fill="none"/></g>`;
+      drawing += screen(-.14, w+.14, 3.2, '#fff7d3', '#9cbde0');
+      if (reveal) profile.forEach((h, y) => { drawing += screen(y,y+1,h,'#172649','#172649'); });
+      else drawing += '<text x="651" y="317" fill="#c59641" font-size="76" font-weight="900" text-anchor="middle">?</text>';
+      for (let x = 0; x < d; x++) for (let y = 0; y < w; y++)
+        drawing += face([[x,y,0],[x+1,y,0],[x+1,y+1,0],[x,y+1,0]], '#46648e', '#8fb8e2');
+      for (let x = 0; x < d; x++) for (let y = w-1; y >= 0; y--) {
+        for (let z = 0; z < rows[x][y]; z++) {
+          const [top, front, side] = colors[z], a=x+1, b=y+1, c=z+1;
+          drawing += face([[x,y,z],[a,y,z],[a,y,c],[x,y,c]], front)
+            + face([[a,y,z],[a,b,z],[a,b,c],[a,y,c]], side)
+            + face([[x,y,c],[a,y,c],[a,b,c],[x,b,c]], top);
+        }
+      }
+      return drawing;
+    }
+    const shape = heights => `<svg viewBox="0 0 160 118" aria-hidden="true">${heights.map((h,i) =>
+      `<rect x="${80 + (i - heights.length/2)*34}" y="${110-h*34}" width="34.5" height="${h*34}" fill="#172649"/>`).join('')}</svg>`;
+    function show() {
+      $('lightScene').innerHTML = scene(puzzle.rows, solved || hint);
+    }
+    function answer(button, i) {
+      if (solved) return;
+      const ok = i === puzzle.correct;
+      button.classList.add(ok ? 'right' : 'wrong');
+      $('lightStatus').textContent = ok ? '★ せいかい！' : 'もういちど！';
+      if (!ok) return;
+      solved = true;
+      show();
+      save('shadowLevel', level + 1);
+      $('lightHelp').hidden = true;
+      $('lightNext').hidden = false;
+    }
+    function draw() {
+      solved = hint = false;
+      puzzle = L.shadowPuzzle(level, easy);
+      stage.innerHTML = `<section class="lightGame">
+        <strong id="lightStatus" aria-live="polite">かげは どれ？</strong>
+        <svg id="lightScene" viewBox="0 0 820 475" role="img" aria-label="ひだりから ライトを あてた つみき"></svg>
+        <div class="lightChoices">${puzzle.choices.map(h => `<button aria-label="ひだりから ${h.join('、')} だん">${shape(h)}</button>`).join('')}</div>
+        </section>`;
+      panel.innerHTML = `<p>${level} もんめ</p><button id="lightHelp" aria-pressed="false">ヒント</button><button class="go" id="lightNext" hidden>つぎへ ▶</button>`;
+      show();
+      stage.querySelectorAll('button').forEach((b,i) => { b.onclick = () => answer(b,i); });
+      $('lightHelp').onclick = () => {
+        hint = !hint;
+        $('lightHelp').setAttribute('aria-pressed', hint);
+        $('lightHelp').textContent = hint ? 'かげを かくす' : 'ヒント';
+        show();
+      };
+      $('lightNext').onclick = () => { level++; draw(); };
+    }
+    return {
+      name: 'シャドーライト', sub: 'つみきの かげを あてよう',
+      help: 'ひだりから ピカッ！ みぎの かべに どんな かげが できるかな？\n\nしたの えを タッチしてね。こまったら「ヒント」で かげが みえるよ。',
+      icon: '<rect width="200" height="150" fill="#192752"/><g transform="translate(0 16) scale(.245)">' + scene([[2,1],[1,1]], true).replaceAll("beam", "iconBeam") + '</g>',
+      open() { level = load('shadowLevel', 1); stage.classList.add('lightRoom'); draw(); },
+      size() {}, close() { stage.classList.remove('lightRoom'); },
+    };
+  })();
+
   /* ---------- ホームと画面の切りかえ ---------- */
-  const games = { rail, logic, reversi, bento, yard, koma, mine };
+  const games = { rail, logic, reversi, bento, yard, koma, mine, shadow };
   const food = (k, x, y, z) => ({ k, x, y, z });
   const heart = '.##.##.|#######|#######|.#####.|..###..|...#...'.split('|');
   const art = {
+    shadow: shadow.icon,
     rail: '<rect width="200" height="150" fill="#a9d977"/><g fill="none"><path id="tk" d="M-10 112H60Q100 112 100 72V-10M100 72Q100 112 140 112H210" stroke="#c9b48c" stroke-width="34"/><path d="M-10 112H60Q100 112 100 72V-10M100 72Q100 112 140 112H210" stroke="#7a5638" stroke-width="26" stroke-dasharray="5 8"/><path d="M-10 112H60Q100 112 100 72V-10M100 72Q100 112 140 112H210" stroke="#0d56b0" stroke-width="17"/><path d="M-10 112H60Q100 112 100 72V-10M100 72Q100 112 140 112H210" stroke="#c9b48c" stroke-width="10"/></g><path d="M136 34h42v30h-42z" fill="#fff"/><path d="M128 36l29-20 29 20z" fill="#d8573f"/><path d="M151 46h12v18h-12z" fill="#14304f"/><rect x="6" y="97" width="66" height="28" rx="13" fill="#fff" stroke="#14304f" stroke-width="3"/><path d="M8 108h62v7H8z" fill="#0d56b0"/>',
     logic: '<rect width="200" height="150" fill="#cfe5f5"/>' + heart.map((r, y) => [...r].map((v, x) => `<rect x="${31 + x * 20}" y="${16 + y * 20}" width="18" height="18" fill="${v === '#' ? '#0d56b0' : '#fff'}"/>`).join('')).join(''),
     reversi: '<defs><radialGradient id="rb" cx=".34" cy=".26" r=".9"><stop offset="0" stop-color="#8d98a5"/><stop offset=".3" stop-color="#2b333c"/><stop offset="1" stop-color="#05070a"/></radialGradient><radialGradient id="rw" cx=".34" cy=".26" r=".9"><stop offset=".2" stop-color="#fff"/><stop offset="1" stop-color="#a9b1b9"/></radialGradient></defs><rect width="200" height="150" fill="#177a4c"/><path d="M50-1V151M100-1V151M150-1V151M-1 50H201M-1 100H201" stroke="#0b4a2e" stroke-width="2"/>' + [[75, 25, 1], [75, 75, 1], [125, 75, 2], [75, 125, 2], [125, 125, 1], [25, 75, 2], [125, 25, 2]].map(([x, y, w]) => `<circle cx="${x + 1}" cy="${y + 4}" r="20" fill="#0007"/><circle cx="${x}" cy="${y}" r="20" fill="url(#${w === 1 ? 'rb' : 'rw'})"/>`).join('') + '<circle cx="175" cy="75" r="7" fill="#ffd400"/>',
@@ -1021,7 +1106,7 @@
   route();
 
   // いま動いている版。sw.js の VERSION と同じ番号にする（ずれるとテストが落ちる）
-  const APP_VERSION = 7;
+  const APP_VERSION = 8;
   $('ver').textContent = `バージョン ${APP_VERSION}`;
 
   /* 圏外で起動できるのは、Service Worker が全ファイルを保存し終えたときだけ */

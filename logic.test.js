@@ -217,3 +217,13 @@ test('圏外用: 保存対象のファイルが全部あり、img の画像に�
   for (const f of files) assert.ok(fs.existsSync(`${__dirname}/${f}`), f);
   for (const f of fs.readdirSync(`${__dirname}/img`).filter((n) => /\.(png|jpg)$/.test(n))) assert.ok(files.includes(`img/${f}`), f);
 });
+
+test('シャドーライト: 奥行きが重なる列は最大の高さだけが影になる', () => {
+  assert.deepEqual(L.shadowProfile([[3, 0, 1], [1, 2, 1]]), [3, 2, 1]);
+  for (const easy of [true, false]) for (let lv = 1; lv <= 200; lv++) {
+    const { rows, choices, correct } = L.shadowPuzzle(lv, easy);
+    assert.equal(new Set(choices.map(String)).size, easy ? 2 : 3);
+    assert.deepEqual(choices[correct], L.shadowProfile(rows));
+    assert.ok(choices.flat().every(h => h >= 1 && h <= 3));
+  }
+});

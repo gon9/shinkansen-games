@@ -86,12 +86,10 @@ nav small{font-size:14px;line-height:1.35;font-weight:500}
 /* 窓が5つ並ぶと狭いので、単語の途中で折り返さない */
 nav b,nav small{word-break:keep-all;overflow-wrap:anywhere}
 @media(min-width:901px){nav b{font-size:clamp(15px,1.65vw,22px)}}
-/* ホームの窓は7つ。空いた場所には車両のドアを置く */
 nav{gap:14px clamp(12px,1.8vw,24px)}
 nav button{gap:4px}nav svg{aspect-ratio:16/9}
-nav::after{content:"";justify-self:center;width:min(45%,90px);border:4px solid #c9d3de;border-bottom-width:0;border-radius:14px 14px 0 0;background:linear-gradient(#17324f,#17324f) 50% 26%/46% 34% no-repeat #f1f5f8}
 @media(min-width:901px){#home header{min-height:clamp(120px,20vh,300px)}nav{padding-top:20px;padding-bottom:clamp(92px,13vw,150px)}}
-@media(min-width:600px) and (max-width:900px){nav{grid-template-columns:repeat(3,minmax(0,1fr))}nav::after{width:90px}}
+@media(min-width:600px) and (max-width:900px){nav{grid-template-columns:repeat(3,minmax(0,1fr))}}
 /* マインスイーパー */
 .mine{display:grid;gap:2px;background:#5d6b78;padding:4px;border-radius:10px;touch-action:none;line-height:1}
 .mine div{background:#5bb8ea;box-shadow:inset 0 3px 0 #9ad6f5,inset 0 -3px 0 #3592c6;border-radius:4px;display:grid;place-items:center;font-weight:800;overflow:hidden}
@@ -120,3 +118,12 @@ nav::after{content:"";justify-self:center;width:min(45%,90px);border:4px solid #
 .rail.first .lock,.yard .guide{display:none}
 .rail.first .t:not(.locked) .bg{fill:#ffe45c;stroke:#ed9600;stroke-width:4}
 .yard .suggested .guide{display:block;fill:transparent;stroke:#ffd400;stroke-width:8;pointer-events:all}
+#stage.lightRoom{background:radial-gradient(ellipse at 48% 46%,#304e83,#111b40);grid-template:100% / 100%}
+.lightGame{width:min(100%,1000px);height:100%;display:flex;flex-direction:column;align-items:center;padding:clamp(6px,2vh,22px);gap:6px}
+#lightStatus{color:#ffdf69;font-size:clamp(20px,3.6vh,36px);line-height:1.2}
+#lightScene{width:100%;flex:1;min-height:0}
+.lightChoices{display:flex;justify-content:center;gap:3%;width:100%;height:26%;max-height:190px}
+.lightChoices button{padding:4px;width:29%;height:100%;border:4px solid #9cbee6;border-radius:18px;background:#fff9dd;box-shadow:0 5px #09122d}
+.lightChoices svg{width:100%;height:100%;display:block}
+.lightChoices .wrong{opacity:.52;border-color:#ff8093}
+.lightChoices .right{background:#baffcd;border-color:#33dc89}
