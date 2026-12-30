@@ -420,7 +420,9 @@
 
   /* ---------- コマバトル ---------- */
   // 中心が (0,0)、半径 R のすりばち。ふちの3か所が切れていて、勢いよく当たると場外になる
-  const KOMA = { R: 300, r: 32, gaps: [-Math.PI / 2, Math.PI / 6, (Math.PI * 5) / 6], gap: 0.27 };
+  const KOMA = { R: 300, r: 46, gaps: [-Math.PI / 2, Math.PI / 6, (Math.PI * 5) / 6], gap: 0.24, fever: 10 };
+  // ひっさつはタイプごとに違う
+  const KSPECIAL = ['れんぞく アタック', 'メテオ クラッシュ', 'ショック ウェーブ', 'トルネード'];
   const KTYPES = [
     { name: 'バランス', atk: 1.02, def: 1.02, sta: 1.02, spd: 1 },
     { name: 'こうげき', atk: 1.13, def: 0.97, sta: 0.94, spd: 1.12 },
@@ -432,10 +434,10 @@
   /** power は発射のうまさ 0〜1、pow は強さの倍率 */
   function komaTop(type, side, power, pow = 1) {
     const k = KTYPES[type];
-    return { type, atk: k.atk * pow, def: k.def * pow, sta: k.sta * pow, spd: k.spd, x: side * 170, y: -side * 60, vx: -side * 60, vy: side * (180 + 160 * power), s: 70 + 30 * power, g: 0, dash: 0, a: 0, gone: null };
+    return { type, atk: k.atk * pow, def: k.def * pow, sta: k.sta * pow, spd: k.spd, x: side * 170, y: -side * 60, vx: -side * 60, vy: side * (180 + 160 * power), s: 70 + 30 * power, g: 0, dash: 0, again: 0, storm: 0, a: 0, gone: null };
   }
   /** コマが1つになるまで戦う。gone には消えた理由（'stop' 回転切れ / 'out' 場外）が入る */
-  const newKoma = (...t) => ({ t, time: 0, end: null });
+  const newKoma = (...t) => ({ t, time: 0, end: null, fx: [] }); // fx は画面に見せる ひっさつ の記録
   /** 3人用の置き場所。画面の下・右上・左上に、出口と出口のあいだへ1人ずつ */
   const KSEATS = [Math.PI / 2, -Math.PI / 6, (-Math.PI * 5) / 6];
   function komaSeat(type, seat, power, pow = 1) {
@@ -455,19 +457,27 @@
     if (b.end) return hits;
     b.time += dt;
     // 長引いたら回転が早く落ちるので、必ず決着する
-    const tired = 1 + Math.max(0, b.time - 35) / 10;
+    const tired = 1 + Math.max(0, b.time - 35) / 10, hot = b.time > KOMA.fever ? 1.3 : 1;
     b.t.forEach((p, i) => {
       if (p.gone) return;
       const w = want[i], f = p.s / 100;
-      let ax = -p.x * 2.4 - p.y * 1.3 * f, ay = -p.y * 2.4 + p.x * 1.3 * f;
+      let ax = -p.x * 2.4 - p.y * 2.2 * f, ay = -p.y * 2.4 + p.x * 2.2 * f;
+      if (p.again > 0 && (p.again -= dt) <= 0) komaRush(b, i, 780);
+      if (p.storm > 0) {
+        p.storm -= dt;
+        for (const q of b.t) if (q !== p && !q.gone) { // まわりの相手を巻きこんで、回転を吸いとる
+          const dx = p.x - q.x, dy = p.y - q.y, d = Math.hypot(dx, dy) || 1;
+          if (d < 230) { q.vx += ((dx * 0.5 - dy) / d) * 900 * dt; q.vy += ((dy * 0.5 + dx) / d) * 900 * dt; q.s -= 3 * dt; p.s = Math.min(100, p.s + 1.7 * dt); }
+        }
+      }
       if (w && p.dash <= 0) {
-        const dx = w.x - p.x, dy = w.y - p.y, d = Math.hypot(dx, dy) || 1, k = (850 * p.spd * (0.45 + 0.55 * f) * Math.min(1, d / 70)) / d;
+        const dx = w.x - p.x, dy = w.y - p.y, d = Math.hypot(dx, dy) || 1, k = (1150 * hot * p.spd * (0.45 + 0.55 * f) * Math.min(1, d / 70)) / d;
         ax += dx * k; ay += dy * k;
       }
-      const drag = Math.exp(-(p.dash > 0 ? 0.2 : 1.1) * dt);
+      const drag = Math.exp(-(p.dash > 0 ? 0.2 : 0.95) * dt);
       p.vx = (p.vx + ax * dt) * drag; p.vy = (p.vy + ay * dt) * drag;
       p.x += p.vx * dt; p.y += p.vy * dt;
-      p.dash = Math.max(0, p.dash - dt); p.g = Math.min(100, p.g + 3 * dt);
+      p.dash = Math.max(0, p.dash - dt); p.g = Math.min(100, p.g + 6 * dt);
       p.s -= ((w ? 2.9 : 2.4) * tired * dt) / p.sta;
       p.a += (6 + p.s * 0.35) * dt;
       const d = Math.hypot(p.x, p.y);
@@ -480,13 +490,13 @@
         }
       }
     });
-    for (let i = 0; i < b.t.length; i++) for (let j = i + 1; j < b.t.length; j++) if (!b.t[i].gone && !b.t[j].gone) bump(b.t[i], b.t[j], hits);
+    for (let i = 0; i < b.t.length; i++) for (let j = i + 1; j < b.t.length; j++) if (!b.t[i].gone && !b.t[j].gone) bump(b.t[i], b.t[j], hits, b.time > KOMA.fever ? 1.3 : 1);
     for (const t of b.t) { t.s = Math.max(0, t.s); if (!t.gone && t.s <= 0) t.gone = 'stop'; }
     const left = b.t.flatMap((t, i) => (t.gone ? [] : [i]));
     if (left.length <= 1) b.end = { win: left.length ? left[0] : -1, out: b.t.some((t) => t.gone === 'out') };
     return hits;
   }
-  function bump(p, q, hits) {
+  function bump(p, q, hits, hot) {
     const { r } = KOMA;
     let dx = q.x - p.x, dy = q.y - p.y;
     const d = Math.hypot(dx, dy) || 0.01;
@@ -495,38 +505,53 @@
       const o = (r * 2 - d) / 2, u = Math.max(0, (p.vx - q.vx) * dx + (p.vy - q.vy) * dy);
       p.x -= dx * o; p.y -= dy * o; q.x += dx * o; q.y += dy * o;
       if (u > 5) {
-        const pa = p.atk * (p.dash > 0 ? 1.7 : 1), qa = q.atk * (q.dash > 0 ? 1.7 : 1), kick = 50 + u * 0.62;
+        const pow = (t) => t.atk * (t.dash > 0 ? (t.type === 1 ? 1.8 : 1.6) : 1), pa = pow(p), qa = pow(q), kick = (80 + u * 0.72) * hot;
         const kp = (kick * qa) / p.def, kq = (kick * pa) / q.def;
         // 横にも少しはじいて、同じ場所での押し合いを防ぐ
         p.vx += -dx * kp - dy * kp * 0.35; p.vy += -dy * kp + dx * kp * 0.35;
         q.vx += dx * kq + dy * kq * 0.35; q.vy += dy * kq - dx * kq * 0.35;
-        p.s -= ((0.18 + u * 0.0032) * qa) / p.def; q.s -= ((0.18 + u * 0.0032) * pa) / q.def;
+        p.s -= ((0.2 + u * 0.004) * qa) / p.def; q.s -= ((0.2 + u * 0.004) * pa) / q.def;
         p.g = Math.min(100, p.g + 4 + u * 0.02); q.g = Math.min(100, q.g + 4 + u * 0.02);
         p.dash = q.dash = 0;
         hits.push({ x: p.x + dx * r, y: p.y + dy * r, u });
       }
     }
   }
-  /** ひっさつ。ゲージがいっぱいなら相手へ突進する */
-  function komaDash(b, i) {
+  /** 一番近い相手へ突進する */
+  function komaRush(b, i, v) {
     const p = b.t[i], q = komaFoe(b, i);
-    if (p.g < 100 || b.end || p.gone || !q) return false;
-    const dx = q.x + q.vx * 0.15 - p.x, dy = q.y + q.vy * 0.15 - p.y, d = Math.hypot(dx, dy) || 1;
-    p.g = 0; p.dash = 0.6; p.vx = (dx / d) * 760; p.vy = (dy / d) * 760;
+    if (!q) return;
+    const dx = q.x + q.vx * 0.12 - p.x, dy = q.y + q.vy * 0.12 - p.y, d = Math.hypot(dx, dy) || 1;
+    p.dash = 0.6; p.vx = (dx / d) * v; p.vy = (dy / d) * v;
+  }
+  /** ひっさつ。ゲージがいっぱいのときだけ出る */
+  function komaDash(b, i) {
+    const p = b.t[i];
+    if (p.g < 100 || b.end || p.gone || !komaFoe(b, i)) return false;
+    p.g = 0;
+    if (p.type === 0) { komaRush(b, i, 820); p.again = 0.75; }
+    if (p.type === 1) komaRush(b, i, 1080);
+    if (p.type === 2) for (const q of b.t) if (q !== p && !q.gone) {
+      const dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy) || 1, f = Math.max(0, 1 - d / 420);
+      q.vx += (dx / d) * f * 1050; q.vy += (dy / d) * f * 1050; q.s -= (f * 15 * p.atk) / q.def;
+    }
+    if (p.type === 3) p.storm = 2.5;
+    b.fx.push({ i, type: p.type, x: p.x, y: p.y });
     return true;
   }
   /** コンピューターの行き先。skill が低いほど、ぼんやりしている時間が長い */
   function komaThink(b, i, skill, rand = Math.random) {
     const p = b.t[i], q = komaFoe(b, i, b.t.length > 2 ? () => 0.7 + rand() * 0.6 : undefined);
     if (!q || p.gone) return null;
-    if (p.g >= 100 && rand() < 0.02 + skill * 0.15) komaDash(b, i);
+    const near = p.type < 2 || Math.hypot(q.x - p.x, q.y - p.y) < 200;
+    if (p.g >= 100 && near && rand() < 0.02 + skill * 0.15) komaDash(b, i);
     if (rand() > 0.25 + skill * 0.75) return rand() < 0.5 ? null : { x: (rand() - 0.5) * 300, y: (rand() - 0.5) * 300 };
     // 真ん中がわに回りこんでから、相手を外へ押す
     const lead = 0.12 + skill * 0.1, k = Math.hypot(p.x, p.y) > Math.hypot(q.x, q.y) + 30 ? 0.35 : 1;
     return { x: (q.x + q.vx * lead) * k, y: (q.y + q.vy * lead) * k };
   }
 
-  const api = { around, mineNums, mineOpen, mineSolvable, makeMines, KOMA, KTYPES, RIVALS, komaTop, KSEATS, komaSeat, newKoma, stepKoma, komaDash, komaThink, yardParse, yardGrid, yardRange, yardDone, yardKey, yardSolve, rng, turn, popcount, reach, makeRail, clue, clues, rowOf, colOf, solvable, PICS, makeLogic,
+  const api = { around, mineNums, mineOpen, mineSolvable, makeMines, KOMA, KTYPES, KSPECIAL, RIVALS, komaTop, KSEATS, komaSeat, newKoma, stepKoma, komaDash, komaThink, yardParse, yardGrid, yardRange, yardDone, yardKey, yardSolve, rng, turn, popcount, reach, makeRail, clue, clues, rowOf, colOf, solvable, PICS, makeLogic,
     newBoard, flips, moves, place, count, think, BOX, FOODS, newBento, stepBento, addFood };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Logic = api;

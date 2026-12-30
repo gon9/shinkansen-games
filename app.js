@@ -28,6 +28,30 @@
     return x < 0 || y < 0 || x >= n || y >= n ? -1 : y * n + x;
   }
 
+  /* 生成した画像。読めないときは、手描きの絵のままで遊べる */
+  const IMG = {}, ART = ['koma-0', 'koma-1', 'koma-2', 'koma-3', ...L.FOODS.map((_, k) => 'food-' + k), 'train-0', 'train-2', 'train-3'];
+  let artLeft = ART.length;
+  for (const n of ART) {
+    const e = new Image(), done = () => { if (!--artLeft) { thumbs(); now?.art?.(); } };
+    e.onload = () => { if (n[0] === 'k') IMG[n + 'b'] = spinBlur(e); IMG[n] = e; done(); };
+    e.onerror = done;
+    e.src = `img/${n}.png`;
+  }
+  /** 電車の画像を色ちがいにする。明るさの模様は残す。結果は使いまわす */
+  const painted = {};
+  function train(len, color) {
+    const e = IMG['train-' + (color ? len : 0)], id = len + (color || '');
+    if (!e || painted[id]) return painted[id];
+    const k = document.createElement('canvas'), x = k.getContext('2d');
+    k.width = e.width; k.height = e.height; x.drawImage(e, 0, 0);
+    if (color) {
+      x.globalCompositeOperation = 'overlay'; x.fillStyle = color; x.fillRect(0, 0, k.width, k.height);
+      x.globalCompositeOperation = 'color'; x.globalAlpha = 0.55; x.fillRect(0, 0, k.width, k.height);
+      x.globalAlpha = 1; x.globalCompositeOperation = 'destination-in'; x.drawImage(e, 0, 0);
+    }
+    return (painted[id] = k.toDataURL());
+  }
+
   /* ---------- せんろつなぎ ---------- */
   const rail = (() => {
     let st, svg, timer, held, raf, done;
@@ -260,7 +284,8 @@
   /* ---------- 駅弁マージ ---------- */
   /** 具を中心 (0,0) に描く。3番目以降は顔つき */
   function drawFood(c, k) {
-    const r = L.FOODS[k].r;
+    const r = L.FOODS[k].r, real = IMG['food-' + k];
+    if (real) { c.drawImage(real, -r, -r, r * 2, r * 2); return; }
     const disc = (R, col, x = 0, y = 0) => { c.fillStyle = col; c.beginPath(); c.arc(x, y, R, 0, 7); c.fill(); };
     const [base, shade] = [['#7ccb4b', '#5aa835'], ['#d63b4b', '#ab2438'], ['#f4ead2', '#dccba4'], ['#f0452f', '#c92e20'], ['#c98238', '#9d5f22'],
       ['#f3dfb8', '#d9bd86'], ['#ff9d1e', '#e57d08'], ['#d79a45', '#b1762a'], ['#ffffff', '#d9e3ec'], ['#7b4a2d', '#59321c']][k];
@@ -332,9 +357,11 @@
     function paint() {
       const d = cv.width / (BW + PAD * 2);
       c.setTransform(d, 0, 0, d, 0, 0); c.clearRect(0, 0, 500, 700);
-      c.fillStyle = '#a3372c'; c.beginPath(); c.roundRect(0, line - 26, BW + PAD * 2, BH - line + 26 + PAD, 16); c.fill();
-      c.fillStyle = '#fff1cf'; c.fillRect(PAD, line - 26, BW, BH - line + 26);
-      c.fillStyle = '#f3dfae'; for (let y = line + 20; y < BH; y += 46) c.fillRect(PAD, y, BW, 3);
+      const lac = c.createLinearGradient(0, line, BW + PAD * 2, BH); [[0, '#c23a2c'], [0.35, '#7c1a14'], [0.6, '#a32a20'], [1, '#4d0d0a']].forEach(([p, f]) => lac.addColorStop(p, f));
+      c.fillStyle = lac; c.beginPath(); c.roundRect(0, line - 26, BW + PAD * 2, BH - line + 26 + PAD, 16); c.fill();
+      const wood = c.createLinearGradient(PAD, 0, PAD + BW, 0); [[0, '#c99a5e'], [0.12, '#e9c78f'], [0.5, '#f3d9a8'], [0.88, '#e6c288'], [1, '#c2915a']].forEach(([p, f]) => wood.addColorStop(p, f));
+      c.fillStyle = wood; c.fillRect(PAD, line - 26, BW, BH - line + 26);
+      c.fillStyle = '#8a5a2a22'; for (let y = line - 12, q = 0; y < BH; y += 9 + ((q * 7) % 11), q++) c.fillRect(PAD, y, BW, 1 + (q % 3));
       c.translate(PAD, 0);
       c.strokeStyle = '#d8573f'; c.lineWidth = 3; c.setLineDash([10, 9]); c.beginPath(); c.moveTo(0, line); c.lineTo(BW, line); c.stroke(); c.setLineDash([]);
       if (!s.over) {
@@ -342,6 +369,7 @@
         c.fillStyle = '#14304f22'; c.fillRect(x - 2, 46, 4, BH - 46);
         if (cool <= 0.25) { c.save(); c.translate(x, 46); drawFood(c, cur); c.restore(); }
       }
+      for (const b of s.balls) { const r = L.FOODS[b.k].r; c.fillStyle = '#3a1c0a44'; c.beginPath(); c.arc(b.x + r * 0.07, b.y + r * 0.1, r, 0, 7); c.fill(); }
       for (const b of s.balls) { c.save(); c.translate(b.x, b.y); c.rotate(b.a); drawFood(c, b.k); c.restore(); }
       for (const p of pops) { c.strokeStyle = '#ffd400'; c.globalAlpha = 1 - p.t / 0.35; c.lineWidth = 7; c.beginPath(); c.arc(p.x, p.y, L.FOODS[Math.min(9, p.k)].r * (1 + p.t), 0, 7); c.stroke(); c.globalAlpha = 1; }
     }
@@ -355,6 +383,7 @@
       name: 'えきべんマージ', sub: 'おなじ ぐを くっつける',
       help: 'ゆびを うごかして ばしょを きめ、はなすと ぐが おちます。\nおなじ ぐが くっつくと おおきい ぐに なります。めざせ かまめし！\n\nあかい てんせんより うえに たまると おしまい。',
       open() { const o = load('bento'); if (o) { ({ s, cur, next } = o); ready(); } else fresh(); },
+      art() { [...$('be').children].forEach((e, k) => mini(e, k)); mini($('bn'), next); },
       size, close() { cancelAnimationFrame(raf); if (!s.over) keep(); },
       hide() { if (!s.over) keep(); prev = 0; },
     };
@@ -364,7 +393,15 @@
   const yard = (() => {
     const PACKS = ['むずかしい', 'げきむず', 'さいきょう'];
     const COLORS = ['#ef7d5a', '#5fae5b', '#e6a92e', '#a678c8', '#3fa9a0', '#d9688f', '#8c9a3c', '#b97a4a'];
-    let st, ps, svg, cars, drag, busy, raf, timer;
+    let st, ps, svg, cars, drag, busy, raf, timer, dirt;
+    /** 砂利の地面。1回だけ描いて使いまわす */
+    function ground() {
+      if (dirt) return dirt;
+      const k = document.createElement('canvas'), x = k.getContext('2d'), r = L.rng(3);
+      k.width = k.height = 600; x.fillStyle = '#6b675f'; x.fillRect(0, 0, 600, 600);
+      for (let i = 0; i < 16000; i++) { const v = 60 + r() * 95; x.fillStyle = `rgba(${v + 6},${v + 2},${v - 6},.75)`; x.beginPath(); x.ellipse(r() * 600, r() * 600, 1 + r() * 2.6, 0.8 + r() * 1.8, r() * 3, 0, 7); x.fill(); }
+      return (dirt = k.toDataURL('image/jpeg', 0.8));
+    }
     const keep = () => { save('yard' + st.k, st); save('yardK', st.k); };
     const min = () => YARD[st.k][st.lv][1];
     // 記録は盤面そのものに結びつける。問題を作り直しても、別の問題の記録と混ざらない
@@ -375,12 +412,14 @@
       if (s && YARD[k][s.lv]?.[0] === s.s) { st = s; save('yardK', k); draw(); } else begin(k, 0);
     }
     function car(p, i) {
-      const w = p.len * 100, mid = (x) => `<rect x="${x}" y="28" width="26" height="20" rx="5" fill="#17324f"/>`;
+      const w = p.len * 100, pic = train(p.len, i ? COLORS[(i - 1) % COLORS.length] : '');
+      if (pic) return `<g ${p.v ? 'transform="translate(100 0) rotate(90)"' : ''}><rect x="${p.v ? 14 : 12}" y="${p.v ? 6 : 20}" width="${w - 14}" height="76" rx="12" fill="#000" opacity=".4"/><image href="${pic}" x="5" y="11" width="${w - 10}" height="78" preserveAspectRatio="none"/></g>`;
+      const mid = (x) => `<rect x="${x}" y="28" width="26" height="20" rx="5" fill="#17324f"/>`;
       const win = Array.from({ length: p.len * 2 - (i ? 0 : 1) }, (_, k) => mid(k * 46 + (i ? (w - p.len * 92 + 20) / 2 : 20))).join('');
       const body = i
         ? `<rect x="6" y="12" width="${w - 12}" height="76" rx="16" fill="${COLORS[(i - 1) % COLORS.length]}" stroke="#14304f" stroke-width="4"/>${win}<path d="M8 62H${w - 8}V72H8Z" fill="#fff" opacity=".85"/>`
         : `<path d="M22 12H120Q194 26 194 66Q194 88 172 88H22Q6 88 6 72V28Q6 12 22 12Z" fill="#fff" stroke="#14304f" stroke-width="4"/>${win}<path d="M146 30Q168 38 178 52H146Z" fill="#17324f"/><path d="M8 60H192L193 70H8Z" fill="#0d56b0"/><circle cx="176" cy="78" r="5" fill="#ffd400"/>`;
-      return `<g class="car"><g ${p.v ? 'transform="translate(100 0) rotate(90)"' : ''}>${body}</g></g>`;
+      return `<g ${p.v ? 'transform="translate(100 0) rotate(90)"' : ''}>${body}</g>`;
     }
     function put(i, at) { const p = ps[i]; cars[i].style.transform = p.v ? `translate(${p.line * 100}px,${at * 100}px)` : `translate(${at * 100}px,${p.line * 100}px)`; }
     function paint() {
@@ -391,10 +430,10 @@
     function draw() {
       cancelAnimationFrame(raf); clearTimeout(timer); drag = null; busy = false;
       ps = L.yardParse(st.s).ps;
-      const line = (d) => `<path d="${d}" stroke="#a79f8c" stroke-width="3"/>`;
-      stage.innerHTML = `<svg class="yard" viewBox="-14 -14 690 628"><rect x="-14" y="-14" width="628" height="628" rx="18" fill="#5d6b78"/><path d="M600 200H676V300H600Z" fill="#c9c3b2"/><rect width="600" height="600" fill="#c9c3b2"/>
+      const line = (d) => `<path d="${d}" stroke="#fff" stroke-opacity=".13" stroke-width="3"/>`;
+      stage.innerHTML = `<svg class="yard" viewBox="-14 -14 690 628"><rect x="-14" y="-14" width="628" height="628" rx="18" fill="#20262d"/><path d="M600 200H676V300H600Z" fill="#6b675f"/><image href="${ground()}" width="600" height="600"/>
         ${[1, 2, 3, 4, 5].map((v) => line(`M${v * 100} 0V600`) + line(`M0 ${v * 100}H600`)).join('')}
-        <path d="M0 232H676M0 268H676" stroke="#8c949c" stroke-width="6"/><path d="M622 228L650 250L622 272Z" fill="#ffd400" stroke="#14304f" stroke-width="4"/>${ps.map(car).join('')}</svg>`;
+        <path d="M0 232H676M0 268H676" stroke="#8c949c" stroke-width="6"/><path d="M622 228L650 250L622 272Z" fill="#ffd400" stroke="#14304f" stroke-width="4"/>${ps.map((p, i) => `<g class="car">${car(p, i)}</g>`).join('')}</svg>`;
       svg = stage.firstChild; cars = [...svg.querySelectorAll('.car')]; size();
       const r = recs(), won = YARD[st.k].filter(([s]) => r[s]).length, best = r[st.s];
       panel.innerHTML = `<p>${st.lv + 1} もんめ${best ? (best.crown ? '　👑' : '　★') : ''}<br><span class="big"><span id="ym"></span> て</span><br>さいたん ${min()} て${best ? `<br>きろく ${best.m} て` : ''}</p>
@@ -465,6 +504,7 @@
       name: 'しゃりょうきち', sub: 'さいきょうの むずかしさ！ 120もん',
       help: 'しろい しんかんせんを みぎの でぐちから だそう。\nでんしゃは ゆびで ひっぱると、まえと うしろにだけ うごきます。\n\nとても むずかしい パズルです。こまったら「ヒント」で 1て すすみます。\nヒントなしの さいたんで 👑 が もらえます。とちゅうでも じどうで ほぞんされます。',
       open() { resume(load('yardK', 0)); },
+      art() { cars.forEach((e, i) => { e.innerHTML = car(ps[i], i); }); },
       size, close() { cancelAnimationFrame(raf); clearTimeout(timer); drag = null; },
     };
   })();
@@ -572,22 +612,87 @@
     c.fillStyle = rival ? light : '#fff'; c.beginPath(); c.arc(0, 0, R * 0.3, 0, 7); c.fill();
     c.fillStyle = rival ? '#14304f' : base; c.beginPath(); c.arc(R * 0.1, 0, R * 0.12, 0, 7); c.fill();
   }
+  /** 高速回転の見た目。少しずつ回して重ね、模様を円に流す */
+  function spinBlur(e) {
+    const k = document.createElement('canvas'), z = k.width = k.height = e.width, x = k.getContext('2d');
+    for (let i = 0; i < 28; i++) { x.globalAlpha = 1 / (i + 1); x.setTransform(1, 0, 0, 1, z / 2, z / 2); x.rotate(i * 0.045); x.drawImage(e, -z / 2, -z / 2); }
+    return k;
+  }
+  /** 本物らしいコマ。速いほど流れて見え、光の反射だけは回らない。spin は 0〜1 */
+  function realKoma(c, type, R, angle, spin) {
+    const e = IMG['koma-' + type];
+    if (!e) { c.save(); c.rotate(angle); c.scale(R / 32, R / 32); drawKoma(c, type, KCOL[type]); c.restore(); return; }
+    c.save(); c.rotate(angle); c.drawImage(e, -R, -R, R * 2, R * 2); c.globalAlpha *= Math.min(0.8, spin * 1.1); c.drawImage(IMG['koma-' + type + 'b'], -R, -R, R * 2, R * 2); c.restore();
+    c.save(); c.globalCompositeOperation = 'lighter';
+    const g = c.createConicGradient(-0.9, 0, 0);
+    for (const [p, a] of [[0, 0.3], [0.09, 0], [0.42, 0], [0.5, 0.2], [0.58, 0], [0.92, 0], [1, 0.3]]) g.addColorStop(p, `rgba(255,255,255,${a})`);
+    c.fillStyle = g; c.beginPath(); c.arc(0, 0, R * 0.9, 0, 7); c.fill(); c.restore();
+  }
+  /** 鋼のスタジアム。削り跡と光を計算で描く */
+  function makeBowl(hot) {
+    const k = document.createElement('canvas'), z = k.width = k.height = 1000, x = k.getContext('2d'), m = z / 2;
+    x.beginPath(); x.arc(m, m, m, 0, 7); x.clip();
+    {
+      const g = x.createRadialGradient(m, m, 0, m, m, m);
+      [[0, '#7d8894'], [0.25, '#5a6570'], [0.6, '#38424d'], [0.88, '#222b35'], [0.94, '#66727e'], [1, '#2a333d']].forEach(([p, f]) => g.addColorStop(p, f));
+      x.fillStyle = g; x.fillRect(0, 0, z, z);
+      const r = L.rng(7);
+      for (let i = 4; i < m; i += 2) { x.strokeStyle = r() < 0.5 ? `rgba(255,255,255,${r() * 0.1})` : `rgba(0,0,0,${r() * 0.16})`; x.lineWidth = 1 + r(); x.beginPath(); x.arc(m, m, i, 0, 7); x.stroke(); }
+      for (let i = 0; i < 90; i++) { const a = r() * 6.28, q = r() * m * 0.9, b = r() * 0.16; x.strokeStyle = `rgba(235,245,255,${0.06 + r() * 0.16})`; x.lineWidth = 0.6 + r(); x.beginPath(); x.arc(m + r() * 40 - 20, m + r() * 40 - 20, q, a, a + b); x.stroke(); }
+      const s = x.createConicGradient(0.6, m, m);
+      for (let i = 0; i <= 4; i++) { s.addColorStop(i / 4, 'rgba(255,255,255,.2)'); if (i < 4) s.addColorStop(i / 4 + 0.125, 'rgba(0,0,0,.14)'); }
+      x.fillStyle = s; x.fillRect(0, 0, z, z);
+    }
+    const v = x.createRadialGradient(m, m, 0, m, m, m);
+    if (hot) { v.addColorStop(0, 'rgba(255,190,70,.75)'); v.addColorStop(0.45, 'rgba(255,90,20,.5)'); v.addColorStop(1, 'rgba(160,10,0,.35)'); } else { v.addColorStop(0, 'rgba(120,190,255,.16)'); v.addColorStop(0.7, 'rgba(20,60,120,.1)'); v.addColorStop(1, 'rgba(0,0,0,.45)'); }
+    x.globalCompositeOperation = hot ? 'overlay' : 'source-over'; x.fillStyle = v; x.fillRect(0, 0, z, z);
+    if (hot) { x.globalCompositeOperation = 'lighter'; x.globalAlpha = 0.4; x.fillRect(0, 0, z, z); }
+    return k;
+  }
   const koma = (() => {
     const W = 660, H = 770, CX = 330, CY = 436, { R, r: KR } = L.KOMA, WIN = 3, FONT = '"Hiragino Maru Gothic ProN",sans-serif';
-    const TEAM = [['あお', '#0d56b0', '#9ed0f5'], ['あか', '#d8402f', '#ffc2a8'], ['みどり', '#2e8540', '#b9e27c']];
-    let st, b, cv, c, raf, prev, acc, phase, clock, aim, shot, want, think, sparks, wait, scale, msg;
+    const TEAM = [['あお', '#0d56b0', '#9ed0f5', '#2f8dff'], ['あか', '#d8402f', '#ffc2a8', '#f0503a'], ['みどり', '#2e8540', '#b9e27c', '#3db35a']];
+    let st, b, cv, c, raf, prev, acc, phase, clock, aim, shot, want, think, sparks, wait, scale, msg, trail, ring, shake, stop, cut, hot, bowls = [];
+    const bowl = (h) => (bowls[h] ||= makeBowl(h));
     const keep = () => save('koma', st);
     const rival = () => L.RIVALS[st.foe];
     // 「3人で」では、人の数より後ろの席をコンピューターが受けもつ
     const n = () => (st.mode ? 3 : 2), human = (i) => i < (st.mode ? st.men : 1), pts = () => (st.mode ? st.pt3 : st.pt);
     const nameOf = (i) => (st.mode ? TEAM[i][0] : i ? rival().name : 'あなた');
-    const colors = (i) => (st.mode ? TEAM[i].slice(1) : KCOL[b.t[i].type]);
+    // 盤の上の色はチームの色。ひとりのときは自分が青、相手が赤
+    const colors = (i) => (st.mode ? [TEAM[i][3], TEAM[i][2]] : i ? ['#e8452f', '#ffb52e'] : ['#2f8dff', '#9ed0f5']);
     const make = (i, p) => (st.mode ? L.komaSeat(st.types[i], i, human(i) ? p : 0.55 + Math.random() * 0.4)
       : i ? L.komaTop(rival().type, 1, 0.45 + st.foe * 0.05, rival().pow) : L.komaTop(st.type, -1, p));
     /** 1本ぶんの準備。発射の前はコマを見せておくだけ */
     function round() {
       phase = 'aim'; clock = 0; aim = Array(n()).fill(null); want = Array(n()).fill(null); shot = Array(n()).fill(null);
       b = L.newKoma(...want.map((_, i) => make(i, 0))); think = 0; sparks = []; msg = ''; acc = 0; hud();
+      trail = b.t.map(() => []); ring = []; shake = stop = hot = 0; cut = null;
+    }
+    /** 火花を飛ばす。power が大きいほど多く、速い */
+    function burst(x, y, power, cols) {
+      const m = Math.min(34, 6 + power * 0.04);
+      for (let k = 0; k < m && sparks.length < 260; k++) {
+        const a = Math.random() * 6.283, v = (0.3 + Math.random()) * (160 + power * 0.7);
+        sparks.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: 0, life: 0.25 + Math.random() * 0.35, col: cols[k % cols.length] });
+      }
+    }
+    /** ルール側で起きたことを、火花・揺れ・一瞬の停止に変える */
+    function show(hits) {
+      for (const h of hits) {
+        burst(h.x, h.y, h.u, ['#fff', '#ffd400', '#ff8a2a']);
+        if (h.u > 260) ring.push({ x: h.x, y: h.y, t: 0, r: 40 + h.u * 0.12, col: '#fff' });
+        shake = Math.max(shake, Math.min(16, h.u * 0.016));
+        if (h.u > 520) stop = Math.max(stop, 0.07);
+      }
+      for (const f of b.fx.splice(0)) {
+        const col = colors(f.i);
+        cut = { t: 0, name: L.KSPECIAL[f.type], who: nameOf(f.i), col: col[0], sub: col[1] };
+        stop = st.mode ? 0.3 : 0.5; shake = 10;
+        ring.push({ x: f.x, y: f.y, t: 0, r: f.type === 2 ? 420 : 150, col: col[1] });
+        burst(f.x, f.y, 500, col);
+      }
+      b.t.forEach((p, i) => { if (p.gone && !p.told) { p.told = true; shake = 18; stop = Math.max(stop, 0.14); burst(p.x, p.y, 900, ['#fff', ...colors(i)]); ring.push({ x: p.x, y: p.y, t: 0, r: 200, col: colors(i)[1] }); } });
     }
     function match() { st[st.mode ? 'pt3' : 'pt'] = Array(n()).fill(0); keep(); draw(); }
     /** 触った場所の席。3人のときは、自分の色のふちに近い側が自分の場所になる */
@@ -597,7 +702,7 @@
       return [0, 1, 2].sort((i, j) => far(L.KSEATS[i]) - far(L.KSEATS[j]))[0];
     }
     function draw() {
-      cancelAnimationFrame(raf); prev = 0;
+      cancelAnimationFrame(raf); prev = 0; stage.classList.add('dark');
       stage.innerHTML = '<canvas aria-label="コマの スタジアム。タップで はっしゃ、ゆびで うごかします"></canvas>'; cv = stage.firstChild; c = cv.getContext('2d');
       const modes = picks('g', [[0, 'かちぬき'], [1, '3人で']], st.mode);
       panel.innerHTML = st.mode
@@ -653,21 +758,32 @@
       raf = requestAnimationFrame(loop);
       const dt = prev ? Math.min(0.05, (t - prev) / 1000) : 0; prev = t;
       if (!$('dlg').hidden) return;
-      clock += dt;
-      if (phase === 'fight') {
+      // 大きくぶつかった瞬間は、絵だけ動かして勝負を少し止める
+      const real = dt, held = stop > 0;
+      stop = Math.max(0, stop - real); shake = Math.max(0, shake - shake * 7 * real - real);
+      if (cut && (cut.t += real) > 0.75) cut = null;
+      ring = ring.filter((r) => (r.t += real) < 0.5);
+      for (const p of sparks) { p.t += real; p.x += p.vx * real; p.y += p.vy * real; p.vx *= 0.94; p.vy *= 0.94; }
+      sparks = sparks.filter((p) => p.t < p.life);
+      if (!held || phase !== 'fight') clock += dt;
+      if (phase === 'fight' || phase === 'end') b.t.forEach((p, i) => {
+        if (p.gone === 'out') { p.fly = (p.fly || 0) + real; p.x += p.vx * real; p.y += p.vy * real; p.a += 14 * real; }
+        if (!held) { trail[i].push([p.x, p.y, Math.hypot(p.vx, p.vy)]); if (trail[i].length > 14 || p.gone) trail[i].shift(); }
+      });
+      if (phase === 'fight' && !held) {
         acc += dt; think -= dt;
         const fresh = think <= 0;
         if (fresh) think = 0.2;
         b.t.forEach((p, i) => { if (human(i)) want[i] = goal(i); else if (fresh) want[i] = L.komaThink(b, i, st.mode ? 0.6 : rival().skill); });
-        while (acc >= 1 / 120) { acc -= 1 / 120; for (const h of L.stepKoma(b, want, 1 / 120)) sparks.push({ ...h, t: 0 }); }
+        while (acc >= 1 / 120 && !b.end) { acc -= 1 / 120; show(L.stepKoma(b, want, 1 / 120)); if (stop > 0) { acc = 0; break; } }
+        if (!hot && b.time > L.KOMA.fever) { hot = 1; stop = 0.35; shake = 12; cut = { t: 0, name: 'フィーバー！', who: 'ここから もっと はげしい', col: '#d8402f', sub: '#ffd400' }; }
         if (b.end) finish();
         hud();
       } else if (phase === 'end' && (wait -= dt) <= 0) result();
-      sparks = sparks.filter((s) => (s.t += dt) < 0.3);
       paint();
     }
     function finish() {
-      phase = 'end'; wait = 1.2; aim.fill(null);
+      phase = 'end'; wait = 1.7; aim.fill(null);
       const { win, out } = b.end;
       if (win >= 0) pts()[win] += !st.mode && out ? 2 : 1;
       msg = win < 0 ? 'ひきわけ' : st.mode ? `${nameOf(win)}が のこった！` : out ? 'じょうがい！ 2てん' : 'スピンぎれ！ 1てん';
@@ -692,21 +808,28 @@
       // のこり回転とゲージ
       b.t.forEach((p, i) => {
         const x = 20 + i * (k === 3 ? 212 : 330), flip = k === 2 && i === 1, col = colors(i)[0];
-        c.fillStyle = st.mode ? col : '#14304f'; c.font = `700 22px ${FONT}`; c.textAlign = flip ? 'right' : 'left';
+        c.fillStyle = '#fff'; c.font = `700 22px ${FONT}`; c.textAlign = flip ? 'right' : 'left';
         c.fillText(nameOf(i), flip ? x + w : x, 18);
-        for (let q = 0; q < WIN; q++) { c.fillStyle = q < pts()[i] ? '#ffd400' : '#fff'; c.strokeStyle = '#14304f'; c.lineWidth = 2; c.beginPath(); c.arc(flip ? x + 12 + q * 26 : x + w - 12 - q * 26, 18, 9, 0, 7); c.fill(); c.stroke(); }
-        c.fillStyle = '#b9cfe0'; c.fillRect(x, 38, w, 22); c.fillRect(x, 64, w, 10);
+        for (let q = 0; q < WIN; q++) { c.fillStyle = q < pts()[i] ? '#ffd400' : '#2b3744'; c.strokeStyle = '#93a3b3'; c.lineWidth = 2; c.beginPath(); c.arc(flip ? x + 12 + q * 26 : x + w - 12 - q * 26, 18, 9, 0, 7); c.fill(); c.stroke(); }
+        c.fillStyle = '#2b3744'; c.fillRect(x, 38, w, 22); c.fillRect(x, 64, w, 10);
         const s = (w * p.s) / 100, g = (w * p.g) / 100;
         c.fillStyle = p.s > 30 || st.mode ? col : '#d0342c'; c.fillRect(flip ? x + w - s : x, 38, s, 22);
         c.fillStyle = p.g >= 100 ? '#ffb52e' : '#6b8299'; c.fillRect(flip ? x + w - g : x, 64, g, 10);
       });
-      c.save(); c.translate(CX, CY);
+      const q = calm ? 0 : shake;
+      c.save(); c.translate(CX + Math.sin(clock * 91 + shake * 7) * q, CY + Math.cos(clock * 77 + shake * 5) * q);
       const disc = (q, f) => { c.fillStyle = f; c.beginPath(); c.arc(0, 0, q, 0, 7); c.fill(); };
       const arc = (q, lw, f, a0, a1) => { c.strokeStyle = f; c.lineWidth = lw; c.beginPath(); c.arc(0, 0, q, a0, a1); c.stroke(); };
-      disc(R + 24, '#14304f');
-      if (st.mode) L.KSEATS.forEach((a, i) => { const h = Math.PI / 3 - L.KOMA.gap; arc(R + 12, 24, TEAM[i][1], a - h, a + h); if (b.t[i].g >= 100 && !b.t[i].gone) arc(R + 12, 10, '#ffd400', a - h, a + h); });
-      for (const g of L.KOMA.gaps) arc(R + 12, 26, st.mode ? '#e3f1fa' : '#d8573f', g - L.KOMA.gap, g + L.KOMA.gap);
-      disc(R, '#dbe8f2'); disc(R * 0.76, '#c9dbe9'); disc(R * 0.5, '#b5cde0'); disc(R * 0.22, '#a2c0d8');
+      const rim = c.createLinearGradient(-R, -R, R, R); [[0, '#e8eef4'], [0.3, '#76828e'], [0.5, '#c9d3dd'], [0.75, '#4a5560'], [1, '#aab6c2']].forEach(([p, f]) => rim.addColorStop(p, f));
+      disc(R + 27, '#0b1016'); disc(R + 24, rim); disc(R + 5, '#0b1016');
+      if (st.mode) L.KSEATS.forEach((a, i) => { const h = Math.PI / 3 - L.KOMA.gap; arc(R + 14, 14, TEAM[i][3], a - h, a + h); if (b.t[i].g >= 100 && !b.t[i].gone) arc(R + 14, 7, '#ffe34d', a - h, a + h); });
+      for (const g of L.KOMA.gaps) { arc(R + 13, 28, '#0b1016', g - L.KOMA.gap, g + L.KOMA.gap); arc(R + 3, 5, '#ff5a36', g - L.KOMA.gap, g + L.KOMA.gap); }
+      c.drawImage(bowl(hot ? 1 : 0), -R, -R, R * 2, R * 2);
+      if (hot && !calm) { c.globalAlpha = 0.6; arc(((clock * 0.9) % 1) * R, 6, '#ffb54a', 0, 7); c.globalAlpha = 1; }
+      // 速いほど長く濃い残像
+      c.lineCap = 'round';
+      trail.forEach((tr, i) => { for (let k = 1; k < tr.length; k++) { const v = Math.min(1, tr[k][2] / 700); c.globalAlpha = (k / tr.length) * v * 0.75; c.strokeStyle = b.t[i].dash > 0 ? '#ff8a2a' : colors(i)[0]; c.lineWidth = 10 + (k / tr.length) * 50; c.beginPath(); c.moveTo(tr[k - 1][0], tr[k - 1][1]); c.lineTo(tr[k][0], tr[k][1]); c.stroke(); } });
+      c.globalAlpha = 1; c.lineCap = 'butt';
       if (phase === 'fight') aim.forEach((a, i) => {
         if (!a) return;
         c.strokeStyle = st.mode ? TEAM[i][1] : '#0d56b0'; c.lineWidth = 4;
@@ -714,24 +837,40 @@
         c.beginPath(); c.arc(a.x, a.y, 20, 0, 7); c.stroke();
       });
       b.t.forEach((p, i) => {
-        if (p.gone === 'out') return;
+        if (p.fly > 0.8) return;
         const tilt = p.s < 25 ? (1 - p.s / 25) * 0.22 : 0;
-        c.save(); c.translate(p.x, p.y); if (p.gone && !b.end) c.globalAlpha = 0.35;
-        c.fillStyle = '#14304f33'; c.beginPath(); c.ellipse(4, 9, KR, KR * 0.9, 0, 0, 7); c.fill();
+        c.save(); c.translate(p.x, p.y); if (p.fly) { c.globalAlpha = 1 - p.fly / 0.8; c.scale(1 + p.fly * 1.6, 1 + p.fly * 1.6); } else if (p.gone && !b.end) c.globalAlpha = 0.35;
+        c.fillStyle = 'rgba(0,0,0,.45)'; c.beginPath(); c.ellipse(9, 13, KR * 1.02, KR * 0.98, 0, 0, 7); c.fill();
+        // 足もとの光で、だれのコマかが分かる
+        const glow = c.createRadialGradient(0, 0, KR * 0.8, 0, 0, KR * 1.5); glow.addColorStop(0, colors(i)[0]); glow.addColorStop(1, 'transparent');
+        c.fillStyle = glow; c.beginPath(); c.arc(0, 0, KR * 1.5, 0, 7); c.fill(); c.strokeStyle = colors(i)[0]; c.lineWidth = 4; c.beginPath(); c.arc(0, 0, KR + 3, 0, 7); c.stroke();
         if (p.dash > 0) { c.strokeStyle = '#ffb52e'; c.lineWidth = 8; c.beginPath(); c.arc(0, 0, KR + 8, 0, 7); c.stroke(); }
-        c.rotate(clock * 9); c.scale(1, 1 - tilt); c.rotate(-clock * 9 + p.a);
-        drawKoma(c, p.type, colors(i), !st.mode && i > 0); c.restore();
-        if (!st.mode && i === 0) { c.fillStyle = '#0d56b0'; c.beginPath(); c.moveTo(p.x - 10, p.y - KR - 22); c.lineTo(p.x + 10, p.y - KR - 22); c.lineTo(p.x, p.y - KR - 8); c.fill(); }
+        if (p.storm > 0) { c.strokeStyle = colors(i)[1]; c.lineWidth = 7; for (let k = 0; k < 3; k++) for (const z of [70, 125, 180]) { const a = clock * 9 - z * 0.02 + k * 2.09; c.globalAlpha = 1 - z / 240; c.beginPath(); c.arc(0, 0, z, a, a + 1.2); c.stroke(); } c.globalAlpha = 1; }
+        c.rotate(clock * 9); c.scale(1, 1 - tilt); c.rotate(-clock * 9);
+        realKoma(c, p.type, KR, p.a, phase === 'aim' ? 0 : p.s / 100); c.restore();
+        if (!st.mode && i === 0) { c.fillStyle = '#fff'; c.beginPath(); c.moveTo(p.x - 10, p.y - KR - 22); c.lineTo(p.x + 10, p.y - KR - 22); c.lineTo(p.x, p.y - KR - 8); c.fill(); }
       });
-      c.strokeStyle = '#fff'; for (const s of sparks) { c.globalAlpha = 1 - s.t / 0.3; c.lineWidth = 4; const q = (14 + Math.min(50, s.u * 0.08)) * (0.5 + s.t * 3); c.beginPath(); for (let v = 0; v < 8; v++) { const a = v * 0.785 + s.u; c.moveTo(s.x + Math.cos(a) * q * 0.5, s.y + Math.sin(a) * q * 0.5); c.lineTo(s.x + Math.cos(a) * q, s.y + Math.sin(a) * q); } c.stroke(); } c.globalAlpha = 1;
-      const say = (t, y, z = 40) => { c.textAlign = 'center'; c.font = `800 ${z}px ${FONT}`; c.lineWidth = 8; c.lineJoin = 'round'; c.strokeStyle = '#fff'; c.strokeText(t, 0, y); c.fillStyle = '#14304f'; c.fillText(t, 0, y); };
+      for (const r of ring) { const f = r.t / 0.5; c.globalAlpha = 1 - f; c.strokeStyle = r.col; c.lineWidth = 14 * (1 - f) + 2; c.beginPath(); c.arc(r.x, r.y, r.r * Math.sqrt(f), 0, 7); c.stroke(); }
+      c.lineCap = 'round'; c.lineWidth = 5;
+      for (const p of sparks) { c.globalAlpha = 1 - p.t / p.life; c.strokeStyle = p.col; c.beginPath(); c.moveTo(p.x, p.y); c.lineTo(p.x - p.vx * 0.035, p.y - p.vy * 0.035); c.stroke(); }
+      c.globalAlpha = 1; c.lineCap = 'butt';
+      const say = (t, y, z = 40) => { c.textAlign = 'center'; c.font = `800 ${z}px ${FONT}`; c.lineWidth = 8; c.lineJoin = 'round'; c.strokeStyle = '#0b1016'; c.strokeText(t, 0, y); c.fillStyle = '#fff'; c.fillText(t, 0, y); };
       if (phase === 'aim') {
-        say(st.mode ? 'じぶんの いろの まえを タップ！' : 'タップで はっしゃ！', -40, st.mode ? 28 : 40);
-        for (const [q, f] of [[200, '#fff'], [100, '#ffd400'], [30, '#d8573f']]) { c.fillStyle = f; c.fillRect(-q, 10, q * 2, 34); }
-        c.strokeStyle = '#14304f'; c.lineWidth = 4; c.strokeRect(-200, 10, 400, 34); c.fillStyle = '#14304f'; c.fillRect(needle() * 194 - 6, 0, 12, 54);
+        say(st.mode ? 'じぶんの いろの まえを タップ！' : 'タップで はっしゃ！', st.mode ? -20 : -150, st.mode ? 28 : 44);
+        const gy = st.mode ? 20 : 150; // コマと重ならない高さ
+        for (const [q, f] of [[200, '#cfd8e1'], [100, '#ffd400'], [30, '#d8573f']]) { c.fillStyle = f; c.fillRect(-q, gy, q * 2, 34); }
+        c.strokeStyle = '#0b1016'; c.lineWidth = 4; c.strokeRect(-200, gy, 400, 34); c.fillStyle = '#0b1016'; c.fillRect(needle() * 194 - 6, gy - 10, 12, 54);
         // それぞれの席から読める向きで、タップしたかどうかを出す
-        if (st.mode) L.KSEATS.forEach((a, i) => { if (!human(i)) return; c.save(); c.rotate(a - Math.PI / 2); say(shot[i] === null ? 'ここを タップ' : 'OK！', R - 34, 26); c.restore(); });
-      } else if (phase === 'end' || (phase === 'fight' && clock < 1)) say(msg, -90);
+        if (st.mode) L.KSEATS.forEach((a, i) => { if (!human(i)) return; c.save(); c.rotate(a - Math.PI / 2); say(shot[i] === null ? 'ここを タップ' : 'OK！', R - 26, 26); c.restore(); });
+      } else if (phase === 'end') say(msg, -90, 40 + 26 * Math.max(0, 1 - (1.7 - wait) * 4));
+      else if (phase === 'fight' && clock < 1) say(msg, -90);
+      if (cut && phase === 'fight') { // ひっさつの名前を、ななめの帯で見せる
+        const come = calm ? 0 : (1 - Math.min(1, cut.t / 0.14)) * -700, go = calm ? 0 : Math.max(0, cut.t - 0.5) * 3600;
+        c.save(); c.rotate(-0.12); c.translate(come + go, 0);
+        c.fillStyle = cut.col; c.fillRect(-700, -58, 1400, 116); c.fillStyle = cut.sub; c.fillRect(-700, -66, 1400, 8); c.fillRect(-700, 58, 1400, 8);
+        c.textAlign = 'center'; c.fillStyle = '#fff'; c.font = `800 50px ${FONT}`; c.fillText(cut.name, 0, 14); c.font = `700 22px ${FONT}`; c.fillText(cut.who, 0, -32);
+        c.restore();
+      }
       c.restore();
     }
     function size() {
@@ -739,12 +878,12 @@
       const q = Math.min(2, devicePixelRatio || 1);
       cv.style.width = W * scale + 'px'; cv.style.height = H * scale + 'px'; cv.width = W * scale * q; cv.height = H * scale * q;
     }
-    const HELP3 = 'iPadを まんなかに おいて、じぶんの いろの まえに すわろう。\n\n① みんなが タップすると はっしゃ！\n② じぶんの まえに ゆびを おいて、ずらした ほうへ コマが うごきます。\n③ ふちが きいろく ひかったら、ちょんと タップで「ひっさつ！」\n\nさいごまで のこった ひとが 1てん。3てんで ゆうしょう！';
+    const HELP3 = 'iPadを まんなかに おいて、じぶんの いろの まえに すわろう。\n\n① みんなが タップすると はっしゃ！\n② じぶんの まえに ゆびを おいて、ずらした ほうへ コマが うごきます。\n③ ふちが きいろく ひかったら、ちょんと タップで「ひっさつ！」 わざは コマの しゅるいで ちがいます。\n\nさいごまで のこった ひとが 1てん。3てんで ゆうしょう！';
     return {
       name: 'コマバトル', sub: 'ひとりでも 3人でも',
-      get help() { return st?.mode ? HELP3 : 'まんなかで タップすると、つよく はっしゃ できます。\nスタジアムを ゆびで おさえると、コマが そこへ むかいます。\n\nあいての かいてんを とめたら 1てん。あかい すきまから そとへ だしたら 2てん。3てんで かち！\nゲージが いっぱいに なったら「ひっさつ！」で とつげき！'; },
+      get help() { return st?.mode ? HELP3 : 'まんなかで タップすると、つよく はっしゃ できます。\nスタジアムを ゆびで おさえると、コマが そこへ むかいます。\n\nあいての かいてんを とめたら 1てん。あかい すきまから そとへ だしたら 2てん。3てんで かち！\nゲージが いっぱいに なったら「ひっさつ！」。コマの しゅるいで わざが ちがいます。\n10びょう たつと フィーバー！ ぶつかると もっと とびます。'; },
       open() { st = { type: 0, foe: 0, beat: 0, pt: [0, 0], mode: 0, men: 3, types: [0, 1, 2], pt3: [0, 0, 0], ...load('koma', {}) }; draw(); },
-      size, close() { cancelAnimationFrame(raf); }, hide() { prev = 0; aim.fill(null); },
+      size, close() { cancelAnimationFrame(raf); stage.classList.remove('dark'); }, hide() { prev = 0; aim.fill(null); },
     };
   })();
 
@@ -755,24 +894,35 @@
   const art = {
     rail: '<rect width="200" height="150" fill="#a9d977"/><g fill="none"><path id="tk" d="M-10 112H60Q100 112 100 72V-10M100 72Q100 112 140 112H210" stroke="#c9b48c" stroke-width="34"/><path d="M-10 112H60Q100 112 100 72V-10M100 72Q100 112 140 112H210" stroke="#7a5638" stroke-width="26" stroke-dasharray="5 8"/><path d="M-10 112H60Q100 112 100 72V-10M100 72Q100 112 140 112H210" stroke="#0d56b0" stroke-width="17"/><path d="M-10 112H60Q100 112 100 72V-10M100 72Q100 112 140 112H210" stroke="#c9b48c" stroke-width="10"/></g><path d="M136 34h42v30h-42z" fill="#fff"/><path d="M128 36l29-20 29 20z" fill="#d8573f"/><path d="M151 46h12v18h-12z" fill="#14304f"/><rect x="6" y="97" width="66" height="28" rx="13" fill="#fff" stroke="#14304f" stroke-width="3"/><path d="M8 108h62v7H8z" fill="#0d56b0"/>',
     logic: '<rect width="200" height="150" fill="#cfe5f5"/>' + heart.map((r, y) => [...r].map((v, x) => `<rect x="${31 + x * 20}" y="${16 + y * 20}" width="18" height="18" fill="${v === '#' ? '#0d56b0' : '#fff'}"/>`).join('')).join(''),
-    reversi: '<rect width="200" height="150" fill="#3b8edb"/><path d="M50-1V151M100-1V151M150-1V151M-1 50H201M-1 100H201" stroke="#0b3f82" stroke-width="3"/>' + [[75, 25, 1], [75, 75, 1], [125, 75, 2], [75, 125, 2], [125, 125, 1], [25, 75, 2], [125, 25, 2]].map(([x, y, w]) => `<circle cx="${x}" cy="${y + 3}" r="20" fill="#0b3f82"/><circle cx="${x}" cy="${y}" r="20" fill="${w === 1 ? '#13263d' : '#fff'}"/>`).join('') + '<circle cx="175" cy="75" r="7" fill="#ffd400"/>',
+    reversi: '<defs><radialGradient id="rb" cx=".34" cy=".26" r=".9"><stop offset="0" stop-color="#8d98a5"/><stop offset=".3" stop-color="#2b333c"/><stop offset="1" stop-color="#05070a"/></radialGradient><radialGradient id="rw" cx=".34" cy=".26" r=".9"><stop offset=".2" stop-color="#fff"/><stop offset="1" stop-color="#a9b1b9"/></radialGradient></defs><rect width="200" height="150" fill="#177a4c"/><path d="M50-1V151M100-1V151M150-1V151M-1 50H201M-1 100H201" stroke="#0b4a2e" stroke-width="2"/>' + [[75, 25, 1], [75, 75, 1], [125, 75, 2], [75, 125, 2], [125, 125, 1], [25, 75, 2], [125, 25, 2]].map(([x, y, w]) => `<circle cx="${x + 1}" cy="${y + 4}" r="20" fill="#0007"/><circle cx="${x}" cy="${y}" r="20" fill="url(#${w === 1 ? 'rb' : 'rw'})"/>`).join('') + '<circle cx="175" cy="75" r="7" fill="#ffd400"/>',
     bento: null,
     koma: null,
     mine: '<rect width="200" height="150" fill="#8a9aa8"/>' + [...'11..1.31..2.21..1.10'].map((v, i) => { const x = (i % 5) * 38 + 6, y = ((i / 5) | 0) * 36 + 4; return `<rect x="${x}" y="${y}" width="35" height="33" rx="4" fill="${v === '.' ? '#5bb8ea' : '#fff'}"/>${v > 0 ? `<text x="${x + 17.5}" y="${y + 25}" text-anchor="middle" font-size="24" font-weight="800" fill="${['', '#0d56b0', '#2e8540', '#d0342c'][v]}">${v}</text>` : ''}`; }).join('') + '<circle cx="136" cy="59" r="11" fill="#14304f"/><path d="M143 51l6-6" stroke="#14304f" stroke-width="3"/><circle cx="150" cy="44" r="3.5" fill="#ffb52e"/><path d="M92 79v24" stroke="#14304f" stroke-width="3"/><path d="M93 79l16 7-16 7z" fill="#d8573f"/>',
     yard: '<rect width="200" height="150" fill="#c9c3b2"/><path d="M50 0V150M100 0V150M150 0V150M0 50H200M0 100H200" stroke="#a79f8c" stroke-width="2"/><g stroke="#14304f" stroke-width="3"><rect x="4" y="6" width="92" height="38" rx="9" fill="#5fae5b"/><rect x="106" y="4" width="38" height="92" rx="9" fill="#ef7d5a"/><rect x="156" y="54" width="38" height="92" rx="9" fill="#e6a92e"/><rect x="4" y="106" width="142" height="38" rx="9" fill="#a678c8"/><path d="M12 56H60Q96 63 96 82Q96 94 86 94H12Q4 94 4 86V64Q4 56 12 56Z" fill="#fff"/></g><path d="M6 78H95V84H6Z" fill="#0d56b0"/><g fill="#17324f"><path d="M14 62h12v10H14zM34 62h12v10H34zM70 64Q82 68 87 75H70Z"/><path d="M12 16h14v10H12zM36 16h14v10H36zM60 16h14v10H60zM12 116h14v10H12zM40 116h14v10H40zM68 116h14v10H68zM96 116h14v10H96zM118 14h14v14h-14zM118 42h14v14h-14zM118 70h14v14h-14zM168 64h14v14h-14zM168 92h14v14h-14zM168 120h14v14h-14z"/></g>',
   };
-  $('windows').innerHTML = Object.entries(games).map(([id, g]) => `<button data-go="${id}">${art[id] ? `<svg viewBox="0 0 200 150" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${art[id]}</svg>` : `<svg viewBox="0 0 200 150" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><image id="i-${id}" width="200" height="150"/></svg>`}<b>${g.name}</b><small>${g.sub}</small></button>`).join('');
-  { // 駅弁の窓は、ゲームと同じ絵を使う
+  $('windows').innerHTML = Object.entries(games).map(([id, g]) => `<button data-go="${id}">${art[id] ? `<svg viewBox="0 0 200 150" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${art[id]}<image id="i-${id}" width="200" height="150"/></svg>` : `<svg viewBox="0 0 200 150" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><image id="i-${id}" width="200" height="150"/></svg>`}<b>${g.name}</b><small>${g.sub}</small></button>`).join('');
+  /** 窓の絵を、ゲームと同じ画像から作る */
+  function thumbs() {
     const k = document.createElement('canvas'); k.width = 600; k.height = 450;
     const x = k.getContext('2d'); x.scale(3, 3); x.fillStyle = '#fff1cf'; x.fillRect(0, 0, 200, 150);
     for (const f of [food(8, 52, 92, 0.62), food(6, 128, 104, 0.72), food(3, 178, 122, 0.8), food(5, 172, 66, 0.66), food(4, 108, 40, 0.7), food(1, 143, 28, 0.8)]) { x.save(); x.translate(f.x, f.y); x.scale(f.z, f.z); drawFood(x, f.k); x.restore(); }
     $('i-bento').setAttribute('href', k.toDataURL());
-    x.fillStyle = '#14304f'; x.fillRect(0, 0, 200, 150);
-    for (const [r, f] of [[96, '#dbe8f2'], [70, '#c9dbe9'], [42, '#b5cde0']]) { x.fillStyle = f; x.beginPath(); x.arc(100, 75, r, 0, 7); x.fill(); }
-    for (const [t, cx, cy, a] of [[1, 68, 88, 0.4], [0, 133, 62, 1]]) { x.save(); x.translate(cx, cy); x.scale(1.1, 1.1); x.rotate(a); drawKoma(x, t, KCOL[t]); x.restore(); }
+    if (IMG['train-0'] && IMG['train-2'] && IMG['train-3']) {
+      x.fillStyle = '#6b675f'; x.fillRect(0, 0, 200, 150);
+      const cars = [[2, '#5fae5b', 0, 2], [2, '', 0, 53], [3, '#a678c8', 0, 103], [2, '#ef7d5a', 150, 0, 1], [2, '#e6a92e', 200, 50, 1]];
+      Promise.all(cars.map(([len, col]) => { const e = new Image(); e.src = train(len, col); return e.decode().then(() => e); })).then((es) => {
+        const y = document.createElement('canvas'); y.width = 600; y.height = 450;
+        const g = y.getContext('2d'); g.scale(3, 3); g.fillStyle = '#6b675f'; g.fillRect(0, 0, 200, 150);
+        es.forEach((e, i) => { const [len, , tx, ty, v] = cars[i]; g.save(); g.translate(tx, ty); if (v) g.rotate(Math.PI / 2); g.fillStyle = '#0006'; g.fillRect(4, 6, len * 50 - 6, 40); g.drawImage(e, 2, 3, len * 50 - 4, 41); g.restore(); });
+        $('i-yard').setAttribute('href', y.toDataURL());
+      }).catch(() => { /* 手描きの窓のまま */ });
+    }
+    x.fillStyle = '#11171e'; x.fillRect(0, 0, 200, 150); x.drawImage(makeBowl(0), 0, -25, 200, 200);
+    for (const [t, cx, cy, a] of [[1, 68, 88, 0.4], [0, 133, 62, 1]]) { x.save(); x.translate(cx, cy); realKoma(x, t, 36, a, 0); x.restore(); }
     x.strokeStyle = '#ffb52e'; x.lineWidth = 4; x.beginPath(); for (let i = 0; i < 8; i++) { const a = i * 0.785 + 0.4; x.moveTo(100 + Math.cos(a) * 7, 75 + Math.sin(a) * 7); x.lineTo(100 + Math.cos(a) * 17, 75 + Math.sin(a) * 17); } x.stroke();
     $('i-koma').setAttribute('href', k.toDataURL());
   }
+  thumbs();
   let now = null;
   function route() {
     const id = location.hash.slice(1), g = Object.hasOwn(games, id) ? games[id] : null;
@@ -794,6 +944,10 @@
   addEventListener('pagehide', () => now?.hide?.());
   document.addEventListener('gesturestart', (e) => e.preventDefault());
   route();
+
+  // いま動いている版。sw.js の VERSION と同じ番号にする（ずれるとテストが落ちる）
+  const APP_VERSION = 5;
+  $('ver').textContent = `バージョン ${APP_VERSION}`;
 
   /* 圏外で起動できるのは、Service Worker が全ファイルを保存し終えたときだけ */
   const net = (t) => { $('net').textContent = t; };

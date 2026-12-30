@@ -157,7 +157,7 @@ test('コマバトル: 必ず決着し、強い相手ほど勝ちにくい', () 
         assert.ok(j < 120 * 90);
         if (j % 24 === 0) want = [L.komaThink(b, 0, 0.7, r), L.komaThink(b, 1, v.skill, r)];
         L.stepKoma(b, want, 1 / 120);
-        for (const p of b.t) assert.ok(Number.isFinite(p.x) && Math.hypot(p.x, p.y) < 345 && p.s >= 0);
+        for (const p of b.t) assert.ok(Number.isFinite(p.x) && Math.hypot(p.x, p.y) < L.KOMA.R + L.KOMA.r + 15 && p.s >= 0);
       }
       w += b.end.win === 0;
     }
@@ -191,4 +191,29 @@ test('コマバトル: 3人戦は最後の1つまで続き、どの席も勝て�
   }
   console.log('3人戦 席ごとの勝ち:', wins.join(' '));
   assert.ok(Math.min(...wins) >= 12);
+});
+
+test('ホームに出るバージョンは Service Worker の版と同じ', () => {
+  const fs = require('node:fs'), read = (f) => fs.readFileSync(`${__dirname}/${f}`, 'utf8');
+  assert.equal(read('app.js').match(/APP_VERSION = (\d+)/)[1], read('sw.js').match(/VERSION = 'skg-(\d+)'/)[1]);
+});
+
+test('コマバトル: ひっさつはタイプごとに効き目がある', () => {
+  const use = (type) => {
+    const b = L.newKoma(L.komaTop(type, -1, 0.5), L.komaTop(0, 1, 0.5));
+    Object.assign(b.t[0], { x: -60, y: 0, vx: 0, vy: 0, g: 100 }); Object.assign(b.t[1], { x: 60, y: 0, vx: 0, vy: 0 });
+    const before = b.t[1].s;
+    assert.equal(L.komaDash(b, 0), true);
+    assert.equal(b.fx[0].type, type);
+    for (let i = 0; i < 120 && !b.end; i++) L.stepKoma(b, [null, null], 1 / 120);
+    return { lost: before - b.t[1].s, me: b.t[0] };
+  };
+  for (const t of [0, 1, 2, 3]) assert.ok(use(t).lost > 2.5, L.KSPECIAL[t]);
+});
+
+test('圏外用: 保存対象のファイルが全部あり、img の画像に入れ忘れがない', () => {
+  const fs = require('node:fs');
+  const files = eval(fs.readFileSync(`${__dirname}/sw.js`, 'utf8').match(/const FILES = (\[.*?\]);/)[1]);
+  for (const f of files) assert.ok(fs.existsSync(`${__dirname}/${f}`), f);
+  for (const f of fs.readdirSync(`${__dirname}/img`).filter((n) => /\.(png|jpg)$/.test(n))) assert.ok(files.includes(`img/${f}`), f);
 });

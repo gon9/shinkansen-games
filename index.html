@@ -16,25 +16,7 @@
 </head>
 <body>
 <main id="home">
-  <svg class="sky" viewBox="0 0 1200 520" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
-    <defs>
-      <linearGradient id="gs" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4aaee6"/><stop offset="1" stop-color="#cdeefb"/></linearGradient>
-      <linearGradient id="gf" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4d79b8"/><stop offset="1" stop-color="#8fbfe2"/></linearGradient>
-      <clipPath id="cf"><path d="M330 440C520 360 640 215 712 122Q750 108 790 122C862 215 980 360 1180 440Z"/></clipPath>
-    </defs>
-    <rect width="1200" height="520" fill="url(#gs)"/>
-    <g fill="#fff"><path d="M90 210q6-34 44-30q18-36 58-20q34-14 48 18q36-2 36 32z"/><path opacity=".85" d="M930 118q4-22 30-20q14-24 40-12q26-6 32 14q24 0 24 18z"/></g>
-    <g clip-path="url(#cf)">
-      <rect x="320" y="90" width="880" height="360" fill="url(#gf)"/>
-      <path d="M760 90L1200 90V450H860C900 330 830 210 760 90Z" fill="#345f9f" opacity=".35"/>
-      <path d="M600 90H900V245L862 214L836 262L800 208L768 268L734 206L704 254L676 214L640 250L600 232Z" fill="#fff"/>
-      <path d="M790 90H900V245L862 214L836 262L812 226Z" fill="#cfe2f4"/>
-    </g>
-    <path d="M0 400Q160 330 330 392T700 402T1200 372V520H0Z" fill="#6fb36a"/>
-    <path d="M0 440Q260 396 520 436T1200 420V520H0Z" fill="#94cc63"/>
-    <g fill="#3f8a55"><circle cx="82" cy="420" r="26"/><circle cx="116" cy="428" r="20"/><circle cx="1090" cy="404" r="24"/><circle cx="1124" cy="412" r="18"/></g>
-    <g><path fill="#fff" d="M214 402h54v34h-54z"/><path fill="#d8573f" d="M206 404l35-26 35 26z"/><path fill="#fff" d="M300 410h40v26h-40z"/><path fill="#3c6ea8" d="M294 412l26-20 26 20z"/></g>
-  </svg>
+  <img class="sky" src="img/home.jpg" alt="">
   <header><h1>しんかんせんゲーム</h1><p>まどを えらんで しゅっぱつ</p></header>
   <div class="train">
     <nav id="windows"></nav>
@@ -46,7 +28,7 @@
       <path d="M226 262Q258 284 272 304L236 300Z" fill="#ffd400"/>
     </svg>
   </div>
-  <footer><span id="net"></span><span id="upd" role="status" hidden>あたらしく なりました！ <button id="update" class="go">きりかえる</button></span></footer>
+  <footer><span><b id="ver"></b>　<span id="net"></span></span><span id="upd" role="status" hidden>あたらしく なりました！ <button id="update" class="go">きりかえる</button></span></footer>
 </main>
 <main id="game" hidden>
   <div class="bar"><button id="back">もどる</button><h2 id="title"></h2><button id="help">あそびかた</button></div>
