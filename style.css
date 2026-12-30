@@ -18,8 +18,8 @@ h1{font-size:clamp(32px,5.4vw,56px);line-height:1.1;font-weight:800}
 #home header p{font-size:19px;font-weight:700;margin-top:6px}
 .train{position:relative;display:flex}
 .train::after{content:"";position:absolute;left:0;right:0;top:100%;height:26px;background:linear-gradient(#3b4754 0 10px,#aab6c1 10px 16px,#5d6b78 16px)}
-nav{flex:1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(12px,1.8vw,24px);padding:26px 14px 92px max(20px,env(safe-area-inset-left));background:linear-gradient(#fbfcfd 0 calc(100% - 76px),#0d56b0 calc(100% - 76px) calc(100% - 46px),#fbfcfd calc(100% - 46px) calc(100% - 36px),#c9d3de calc(100% - 36px))}
-.nose{width:24%;flex:none;display:block;margin-left:-1px;height:auto}
+nav{flex:1;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:clamp(12px,1.8vw,24px);padding:26px 14px 92px max(20px,env(safe-area-inset-left));background:linear-gradient(#fbfcfd 0 calc(100% - 76px),#0d56b0 calc(100% - 76px) calc(100% - 46px),#fbfcfd calc(100% - 46px) calc(100% - 36px),#c9d3de calc(100% - 36px))}
+.nose{width:19%;flex:none;display:block;margin-left:-1px;height:auto}
 nav button{border:0;background:none;padding:0;text-align:center;display:flex;flex-direction:column;gap:8px}
 nav svg{width:100%;display:block;border-radius:22px;border:6px solid #23384f;background:#bfe6f8}
 nav b{font-size:clamp(17px,1.9vw,22px);line-height:1.2}
@@ -79,3 +79,12 @@ nav small{font-size:14px;line-height:1.35;font-weight:500}
 @media(max-width:900px){.sky{height:44%}#home header{min-height:clamp(140px,21vh,250px)}nav{padding-top:18px}}
 #panel button{white-space:nowrap}
 @media(orientation:landscape) and (min-width:760px){#panel .row button{flex:1 1 auto;padding-inline:10px}}
+/* しゃりょうきち */
+.yard{display:block;touch-action:none}
+.yard .car{cursor:grab;transition:transform .16s}.yard .car.drag{transition:none}.yard .car.out{transition:transform .8s ease-in}
+#dlg>div{max-height:100%;overflow-y:auto}
+/* 縦持ちは2列なので、5本目は横長の1枚にする */
+@media(max-width:900px){nav button:nth-child(5){grid-column:1/-1;display:grid;grid-template-columns:170px 1fr;column-gap:14px;text-align:left}nav button:nth-child(5) svg{grid-row:1/3}nav button:nth-child(5) b{align-self:end}nav button:nth-child(5) small{align-self:start}}
+/* 窓が5つ並ぶと狭いので、単語の途中で折り返さない */
+nav b,nav small{word-break:keep-all;overflow-wrap:anywhere}
+@media(min-width:901px){nav b{font-size:clamp(15px,1.65vw,22px)}}

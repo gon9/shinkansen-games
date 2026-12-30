@@ -292,7 +292,60 @@
     s.balls.push({ k, x: Math.max(r, Math.min(BOX.w - r, x)), y, vx: 0, vy: 0, a: 0, t: 0, up: 0 });
   }
 
-  const api = { rng, turn, popcount, reach, makeRail, clue, clues, rowOf, colOf, solvable, PICS, makeLogic,
+  /* ---------- しゃりょうきち（車庫から新幹線を出すスライドパズル） ---------- */
+  // 盤は 6x6。A が主役の新幹線で、3だんめの右はしが出口。1両編成を何マス動かしても1手と数える
+  const YN = 6;
+  /** 36文字の盤面を、車両（向き・列・長さ）と位置に分ける */
+  function yardParse(str) {
+    const ps = [], pos = [];
+    for (const ch of [...new Set(str.replace(/\./g, ''))].sort()) {
+      const at = [...str].flatMap((c, i) => (c === ch ? [i] : [])), v = at[1] - at[0] === YN;
+      ps.push({ v, line: v ? at[0] % YN : (at[0] / YN) | 0, len: at.length });
+      pos.push(v ? (at[0] / YN) | 0 : at[0] % YN);
+    }
+    return { ps, pos };
+  }
+  const yardCell = (p, k) => (p.v ? k * YN + p.line : p.line * YN + k);
+  const yardGrid = (ps, pos) => {
+    const g = new Int8Array(YN * YN).fill(-1);
+    ps.forEach((p, i) => { for (let k = 0; k < p.len; k++) g[yardCell(p, pos[i] + k)] = i; });
+    return g;
+  };
+  /** 車両 i が動ける範囲 [最小, 最大] */
+  function yardRange(ps, pos, i, g = yardGrid(ps, pos)) {
+    const p = ps[i];
+    let lo = pos[i], hi = pos[i];
+    while (lo > 0 && g[yardCell(p, lo - 1)] < 0) lo--;
+    while (hi + p.len < YN && g[yardCell(p, hi + p.len)] < 0) hi++;
+    return [lo, hi];
+  }
+  const yardDone = (ps, pos) => pos[0] === YN - ps[0].len;
+  const yardKey = (pos) => pos.reduce((a, v) => a * 5 + v, 0);
+  /** いまの位置からの最短手順 [{ i, to }]。出られない盤面なら null */
+  function yardSolve(ps, start) {
+    const seen = new Set([yardKey(start)]), q = [{ pos: start, from: null }];
+    for (let h = 0; h < q.length; h++) {
+      const cur = q[h];
+      if (yardDone(ps, cur.pos)) {
+        const out = [];
+        for (let s = cur; s.from; s = s.from) out.unshift({ i: s.i, to: s.pos[s.i] });
+        return out;
+      }
+      const g = yardGrid(ps, cur.pos);
+      for (let i = 0; i < ps.length; i++) {
+        const [lo, hi] = yardRange(ps, cur.pos, i, g);
+        for (let to = lo; to <= hi; to++) {
+          if (to === cur.pos[i]) continue;
+          const pos = cur.pos.slice(); pos[i] = to;
+          const key = yardKey(pos);
+          if (!seen.has(key)) { seen.add(key); q.push({ pos, from: cur, i }); }
+        }
+      }
+    }
+    return null;
+  }
+
+  const api = { yardParse, yardGrid, yardRange, yardDone, yardKey, yardSolve, rng, turn, popcount, reach, makeRail, clue, clues, rowOf, colOf, solvable, PICS, makeLogic,
     newBoard, flips, moves, place, count, think, BOX, FOODS, newBento, stepBento, addFood };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Logic = api;

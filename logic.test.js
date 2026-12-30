@@ -91,3 +91,36 @@ test('駅弁: 静かに積んだ山は揺れ続けない', () => {
   for (let i = 0; i < 120; i++) L.stepBento(g, 1 / 120);
   g.balls.forEach((b, i) => assert.ok(Math.hypot(b.x - before[i][0], b.y - before[i][1]) < 3));
 });
+
+test('しゃりょうきち: 全問が解けて、書いてある最短手数と一致し、ヒントは待たせない', () => {
+  const YARD = require('./yard-levels.js'), all = YARD.flat();
+  let worst = 0;
+  assert.equal(new Set(all.map(([s]) => s)).size, 120);
+  for (const [s, min] of all) {
+    assert.match(s, /^[A-M.]{36}$/);
+    const { ps, pos } = L.yardParse(s), t = performance.now(), way = L.yardSolve(ps, pos);
+    worst = Math.max(worst, performance.now() - t);
+    assert.equal(way.length, min);
+    for (const { i, to } of way) {
+      const [lo, hi] = L.yardRange(ps, pos, i);
+      assert.ok(to >= lo && to <= hi);
+      pos[i] = to;
+    }
+    assert.ok(L.yardDone(ps, pos));
+  }
+  console.log('ヒント計算の最長 ms:', worst.toFixed(0));
+  assert.ok(worst < 1000);
+});
+
+test('しゃりょうきち: 出口がふさがれた盤面は null を返す', () => {
+  const { ps, pos } = L.yardParse('...B.....B..AA.B.....C.....C.....C..');
+  assert.equal(L.yardSolve(ps, pos), null);
+});
+
+test('圏外用: 画面が読むファイルは全部 Service Worker の保存対象に入っている', () => {
+  const fs = require('node:fs'), read = (f) => fs.readFileSync(`${__dirname}/${f}`, 'utf8');
+  const files = eval(read('sw.js').match(/const FILES = (\[.*?\]);/)[1]);
+  const used = [...read('index.html').matchAll(/(?:src|href)="([^"#]+)"/g)].map((m) => m[1]);
+  assert.ok(used.length >= 6);
+  for (const f of used) assert.ok(files.includes(f), f);
+});

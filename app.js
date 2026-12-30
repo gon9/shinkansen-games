@@ -1,6 +1,6 @@
 /* 画面と操作。ルールは logic.js 側にある。 */
 {
-  const L = window.Logic, $ = (id) => document.getElementById(id);
+  const L = window.Logic, YARD = window.YARD, $ = (id) => document.getElementById(id);
   const stage = $('stage'), panel = $('panel');
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -360,8 +360,117 @@
     };
   })();
 
+  /* ---------- しゃりょうきち ---------- */
+  const yard = (() => {
+    const PACKS = ['むずかしい', 'げきむず', 'さいきょう'];
+    const COLORS = ['#ef7d5a', '#5fae5b', '#e6a92e', '#a678c8', '#3fa9a0', '#d9688f', '#8c9a3c', '#b97a4a'];
+    let st, ps, svg, cars, drag, busy, raf, timer;
+    const keep = () => { save('yard' + st.k, st); save('yardK', st.k); };
+    const min = () => YARD[st.k][st.lv][1];
+    // 記録は盤面そのものに結びつける。問題を作り直しても、別の問題の記録と混ざらない
+    const recs = () => load('yardRec', {});
+    function begin(k, lv) { const s = YARD[k][lv][0]; st = { k, lv, s, pos: L.yardParse(s).pos, hist: [], hint: false }; keep(); draw(); }
+    function resume(k) {
+      const s = load('yard' + k);
+      if (s && YARD[k][s.lv]?.[0] === s.s) { st = s; save('yardK', k); draw(); } else begin(k, 0);
+    }
+    function car(p, i) {
+      const w = p.len * 100, mid = (x) => `<rect x="${x}" y="28" width="26" height="20" rx="5" fill="#17324f"/>`;
+      const win = Array.from({ length: p.len * 2 - (i ? 0 : 1) }, (_, k) => mid(k * 46 + (i ? (w - p.len * 92 + 20) / 2 : 20))).join('');
+      const body = i
+        ? `<rect x="6" y="12" width="${w - 12}" height="76" rx="16" fill="${COLORS[(i - 1) % COLORS.length]}" stroke="#14304f" stroke-width="4"/>${win}<path d="M8 62H${w - 8}V72H8Z" fill="#fff" opacity=".85"/>`
+        : `<path d="M22 12H120Q194 26 194 66Q194 88 172 88H22Q6 88 6 72V28Q6 12 22 12Z" fill="#fff" stroke="#14304f" stroke-width="4"/>${win}<path d="M146 30Q168 38 178 52H146Z" fill="#17324f"/><path d="M8 60H192L193 70H8Z" fill="#0d56b0"/><circle cx="176" cy="78" r="5" fill="#ffd400"/>`;
+      return `<g class="car"><g ${p.v ? 'transform="translate(100 0) rotate(90)"' : ''}>${body}</g></g>`;
+    }
+    function put(i, at) { const p = ps[i]; cars[i].style.transform = p.v ? `translate(${p.line * 100}px,${at * 100}px)` : `translate(${at * 100}px,${p.line * 100}px)`; }
+    function paint() {
+      st.pos.forEach((v, i) => put(i, v));
+      $('ym').textContent = st.hist.length;
+      $('yu').disabled = $('yr').disabled = !st.hist.length;
+    }
+    function draw() {
+      cancelAnimationFrame(raf); clearTimeout(timer); drag = null; busy = false;
+      ps = L.yardParse(st.s).ps;
+      const line = (d) => `<path d="${d}" stroke="#a79f8c" stroke-width="3"/>`;
+      stage.innerHTML = `<svg class="yard" viewBox="-14 -14 690 628"><rect x="-14" y="-14" width="628" height="628" rx="18" fill="#5d6b78"/><path d="M600 200H676V300H600Z" fill="#c9c3b2"/><rect width="600" height="600" fill="#c9c3b2"/>
+        ${[1, 2, 3, 4, 5].map((v) => line(`M${v * 100} 0V600`) + line(`M0 ${v * 100}H600`)).join('')}
+        <path d="M0 232H676M0 268H676" stroke="#8c949c" stroke-width="6"/><path d="M622 228L650 250L622 272Z" fill="#ffd400" stroke="#14304f" stroke-width="4"/>${ps.map(car).join('')}</svg>`;
+      svg = stage.firstChild; cars = [...svg.querySelectorAll('.car')]; size();
+      const r = recs(), won = YARD[st.k].filter(([s]) => r[s]).length, best = r[st.s];
+      panel.innerHTML = `<p>${st.lv + 1} もんめ${best ? (best.crown ? '　👑' : '　★') : ''}<br><span class="big"><span id="ym"></span> て</span><br>さいたん ${min()} て${best ? `<br>きろく ${best.m} て` : ''}</p>
+        ${picks('k', PACKS.map((t, i) => [i, t]), st.k)}<button id="yl">もんだい ${won}／${YARD[st.k].length}</button>
+        <div class="row"><button id="yu">1つ もどす</button><button id="yr">さいしょから</button></div><button id="yh">ヒント</button>`;
+      onPick('k', resume);
+      $('yl').onclick = choose;
+      $('yu').onclick = () => { if (busy) return; const h = st.hist.pop(); if (h) { st.pos[h.i] = h.from; keep(); paint(); } };
+      $('yr').onclick = () => begin(st.k, st.lv);
+      $('yh').onclick = hint;
+      cars.forEach((el, i) => {
+        el.onpointerdown = (e) => {
+          if (drag || busy) return;
+          el.setPointerCapture(e.pointerId); el.classList.add('drag');
+          const [lo, hi] = L.yardRange(ps, st.pos, i);
+          drag = { id: e.pointerId, i, lo, hi, at: st.pos[i], c: ps[i].v ? e.clientY : e.clientX };
+        };
+        el.onpointermove = (e) => {
+          if (!drag || drag.id !== e.pointerId) return;
+          const d = ((ps[i].v ? e.clientY : e.clientX) - drag.c) / (svg.getBoundingClientRect().width / 690) / 100;
+          drag.at = Math.max(drag.lo, Math.min(drag.hi, st.pos[i] + d)); put(i, drag.at);
+        };
+        el.onpointerup = el.onpointercancel = (e) => {
+          if (!drag || drag.id !== e.pointerId) return;
+          const to = e.type === 'pointerup' ? Math.round(drag.at) : st.pos[i];
+          drag = null; el.classList.remove('drag'); move(i, to);
+        };
+      });
+      paint();
+      if (L.yardDone(ps, st.pos)) win();
+    }
+    /** 同じ車両を続けて動かしたぶんは1手にまとめ、元の場所に戻したら0手にする */
+    function move(i, to) {
+      if (to !== st.pos[i]) {
+        const last = st.hist[st.hist.length - 1];
+        if (!last || last.i !== i) st.hist.push({ i, from: st.pos[i] });
+        else if (last.from === to) st.hist.pop();
+        st.pos[i] = to; keep();
+      }
+      paint();
+      if (L.yardDone(ps, st.pos)) win();
+    }
+    function hint() {
+      if (busy || drag) return;
+      const next = L.yardSolve(ps, st.pos)[0];
+      st.hint = true; move(next.i, next.to);
+    }
+    function choose() {
+      const r = recs();
+      dialog(PACKS[st.k], '★ クリア　👑 ヒントなしで さいたん', [['とじる'], ...YARD[st.k].map(([s], i) => [`${i + 1}${r[s] ? (r[s].crown ? '👑' : '★') : ''}`, () => begin(st.k, i)])]);
+    }
+    function win() {
+      busy = true;
+      const m = st.hist.length, r = recs(), old = r[st.s], crown = !st.hint && m === min();
+      r[st.s] = { m: Math.min(m, old?.m ?? Infinity), crown: crown || !!old?.crown };
+      save('yardRec', r);
+      timer = setTimeout(() => { cars[0].classList.add('out'); put(0, 7); }, calm ? 0 : 180);
+      const { k, lv } = st, last = lv + 1 >= YARD[k].length, lastPack = k + 1 >= PACKS.length;
+      const go = last ? (lastPack ? ['もんだいを えらぶ', choose] : ['つぎの むずかしさ', () => resume(k + 1)]) : ['つぎの もんだい', () => begin(k, lv + 1)];
+      raf = requestAnimationFrame(function wait(t) {
+        wait.t0 ??= t;
+        if (t - wait.t0 < (calm ? 1 : 1000)) { raf = requestAnimationFrame(wait); return; }
+        dialog(crown ? 'かんぺき！ 👑' : 'しゅっぱつ！', `${m} てで でられました。（さいたん ${min()} て）${st.hint ? '\nヒントを つかいました。' : ''}`, [go, ['もういちど', () => begin(k, lv)]]);
+      });
+    }
+    function size() { const w = Math.min(stage.clientWidth - 16, (stage.clientHeight - 16) * (690 / 628)); svg.style.width = w + 'px'; svg.style.height = (w * 628) / 690 + 'px'; }
+    return {
+      name: 'しゃりょうきち', sub: 'さいきょうの むずかしさ！ 120もん',
+      help: 'しろい しんかんせんを みぎの でぐちから だそう。\nでんしゃは ゆびで ひっぱると、まえと うしろにだけ うごきます。\n\nとても むずかしい パズルです。こまったら「ヒント」で 1て すすみます。\nヒントなしの さいたんで 👑 が もらえます。とちゅうでも じどうで ほぞんされます。',
+      open() { resume(load('yardK', 0)); },
+      size, close() { cancelAnimationFrame(raf); clearTimeout(timer); drag = null; },
+    };
+  })();
+
   /* ---------- ホームと画面の切りかえ ---------- */
-  const games = { rail, logic, reversi, bento };
+  const games = { rail, logic, reversi, bento, yard };
   const food = (k, x, y, z) => ({ k, x, y, z });
   const heart = '.##.##.|#######|#######|.#####.|..###..|...#...'.split('|');
   const art = {
@@ -369,6 +478,7 @@
     logic: '<rect width="200" height="150" fill="#cfe5f5"/>' + heart.map((r, y) => [...r].map((v, x) => `<rect x="${31 + x * 20}" y="${16 + y * 20}" width="18" height="18" fill="${v === '#' ? '#0d56b0' : '#fff'}"/>`).join('')).join(''),
     reversi: '<rect width="200" height="150" fill="#3b8edb"/><path d="M50-1V151M100-1V151M150-1V151M-1 50H201M-1 100H201" stroke="#0b3f82" stroke-width="3"/>' + [[75, 25, 1], [75, 75, 1], [125, 75, 2], [75, 125, 2], [125, 125, 1], [25, 75, 2], [125, 25, 2]].map(([x, y, w]) => `<circle cx="${x}" cy="${y + 3}" r="20" fill="#0b3f82"/><circle cx="${x}" cy="${y}" r="20" fill="${w === 1 ? '#13263d' : '#fff'}"/>`).join('') + '<circle cx="175" cy="75" r="7" fill="#ffd400"/>',
     bento: null,
+    yard: '<rect width="200" height="150" fill="#c9c3b2"/><path d="M50 0V150M100 0V150M150 0V150M0 50H200M0 100H200" stroke="#a79f8c" stroke-width="2"/><g stroke="#14304f" stroke-width="3"><rect x="4" y="6" width="92" height="38" rx="9" fill="#5fae5b"/><rect x="106" y="4" width="38" height="92" rx="9" fill="#ef7d5a"/><rect x="156" y="54" width="38" height="92" rx="9" fill="#e6a92e"/><rect x="4" y="106" width="142" height="38" rx="9" fill="#a678c8"/><path d="M12 56H60Q96 63 96 82Q96 94 86 94H12Q4 94 4 86V64Q4 56 12 56Z" fill="#fff"/></g><path d="M6 78H95V84H6Z" fill="#0d56b0"/><g fill="#17324f"><path d="M14 62h12v10H14zM34 62h12v10H34zM70 64Q82 68 87 75H70Z"/><path d="M12 16h14v10H12zM36 16h14v10H36zM60 16h14v10H60zM12 116h14v10H12zM40 116h14v10H40zM68 116h14v10H68zM96 116h14v10H96zM118 14h14v14h-14zM118 42h14v14h-14zM118 70h14v14h-14zM168 64h14v14h-14zM168 92h14v14h-14zM168 120h14v14h-14z"/></g>',
   };
   $('windows').innerHTML = Object.entries(games).map(([id, g]) => `<button data-go="${id}">${art[id] ? `<svg viewBox="0 0 200 150" aria-hidden="true">${art[id]}</svg>` : '<svg viewBox="0 0 200 150" aria-hidden="true"><image id="bi" width="200" height="150"/></svg>'}<b>${g.name}</b><small>${g.sub}</small></button>`).join('');
   { // 駅弁の窓は、ゲームと同じ絵を使う
