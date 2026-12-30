@@ -1,13 +1,14 @@
 /* 画面と操作。ルールは logic.js 側にある。 */
 {
-  const L = window.Logic, YARD = window.YARD, $ = (id) => document.getElementById(id);
+  const L = window.Logic, $ = (id) => document.getElementById(id);
   const stage = $('stage'), panel = $('panel');
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   /** 端末内セーブ。使えない環境でも、開いている間はメモリで動く */
   const mem = {};
-  const load = (k, def) => { try { return JSON.parse(localStorage.getItem('skg.' + k)) ?? mem[k] ?? def; } catch { return mem[k] ?? def; } };
-  const save = (k, v) => { mem[k] = v; try { localStorage.setItem('skg.' + k, JSON.stringify(v)); } catch { /* 保存できなくても遊べる */ } };
+  let easy = false;
+  const load = (k, def) => { if (easy && k !== 'mode') k = 'easy.' + k; try { return JSON.parse(localStorage.getItem('skg.' + k)) ?? mem[k] ?? def; } catch { return mem[k] ?? def; } };
+  const save = (k, v) => { if (easy && k !== 'mode') k = 'easy.' + k; mem[k] = v; try { localStorage.setItem('skg.' + k, JSON.stringify(v)); } catch { /* 保存できなくても遊べる */ } };
 
   function dialog(title, text, buttons) {
     $('dt').textContent = title; $('dp').textContent = text; $('db').replaceChildren();
@@ -29,6 +30,18 @@
   }
 
   /* 生成した画像。読めないときは、手描きの絵のままで遊べる */
+  easy = load('mode', false);
+  function updateMode() {
+    $('easy').setAttribute('aria-pressed', easy);
+    $('easy').textContent = 'かんたんモード　' + (easy ? 'オン' : 'オフ');
+  }
+  $('easy').onclick = () => {
+    easy = !easy;
+    save('mode', easy);
+    updateMode();
+  };
+  updateMode();
+
   const IMG = {}, ART = ['koma-0', 'koma-1', 'koma-2', 'koma-3', ...L.FOODS.map((_, k) => 'food-' + k), 'train-0', 'train-2', 'train-3'];
   let artLeft = ART.length;
   for (const n of ART) {
@@ -82,7 +95,18 @@
       $('rn').textContent = `${r.order.length} / ${st.n * st.n}`;
       return r;
     }
-    function start(n, lv) { st = { ...L.makeRail(n, lv), lv, lock: {} }; keep(); draw(); }
+    function start(n, lv) { st = { ...L.makeRail(n, lv), lv, lock: {} };
+      if (easy) {
+        // 一部だけを回し、残りは正しい向きで固定
+        let left = n;
+        st.base.forEach((m, i) => {
+          if (left && L.turn(m, st.rot[i]) !== m) { left--; return; }
+          st.rot[i] = 0;
+          st.lock[i] = true;
+        });
+      }
+      keep(); draw();
+    }
     const keep = () => { save('rail' + st.n, st); save('railN', st.n); };
     function draw() {
       cancelAnimationFrame(raf); done = false;
@@ -140,7 +164,7 @@
     let st, p, cl, box, cells, mode = 1, stroke = null, undo = [];
     const same = (a, b) => a.join() === b.join();
     const keep = () => { save('logic' + st.n, st); save('logicN', st.n); };
-    const begin = (n, lv) => { st = { n, lv, g: Array(n * n).fill(-1) }; keep(); draw(); };
+    const begin = (n, lv) => { st = { n, lv, g: easy ? L.makeLogic(n, lv).g.map(v => v ? -1 : 0) : Array(n * n).fill(-1) }; keep(); draw(); };
     function draw() {
       const n = st.n; undo = []; stroke = null;
       p = L.makeLogic(n, st.lv); cl = L.clues(p.g, n);
@@ -228,6 +252,10 @@
     let st, timer, wrap;
     const fresh = (lv) => { st = { b: L.newBoard(), who: 1, lv, last: -1, hist: [] }; keep(); draw(); };
     const keep = () => save('reversi', st);
+    function randomMove() {
+      const moves = L.moves(st.b, 2);
+      return moves[Math.floor(Math.random() * moves.length)];
+    }
     const cpu = () => st.lv > 0 && st.who === 2;
     function draw() {
       clearTimeout(timer);
@@ -270,7 +298,7 @@
       } else if (!me) {
         const name = st.lv ? (st.who === 1 ? 'あなた' : 'コンピューター') : st.who === 1 ? 'くろ' : 'しろ';
         timer = setTimeout(() => dialog('パス', `${name}は おける ところが ありません。`, [['つづける', () => { st.who = 3 - st.who; keep(); paint(); go(); }]]), 400);
-      } else if (cpu()) timer = setTimeout(() => put(L.think(st.b, 2, st.lv)), 650);
+      } else if (cpu()) timer = setTimeout(() => put(easy && st.lv === 1 ? randomMove() : L.think(st.b, 2, st.lv)), 650);
     }
     function size() { const s = Math.min(stage.clientWidth - 24, stage.clientHeight - 144); wrap.querySelector('.rev').style.width = s + 'px'; }
     return {
@@ -309,7 +337,7 @@
   const bento = (() => {
     const { w: BW, h: BH, line } = L.BOX, PAD = 14;
     let s, cv, c, raf, prev, acc, aim = BW / 2, cur, next, cool, pops, told, scale, drops, holding;
-    const roll = () => (Math.random() * 4) | 0;
+    const roll = () => (Math.random() * (easy ? 2 : 4)) | 0;
     const keep = () => save('bento', s.over ? null : { s, cur, next });
     function fresh() { s = L.newBento(); cur = roll(); next = roll(); keep(); ready(); }
     function ready() {
@@ -391,7 +419,15 @@
 
   /* ---------- しゃりょうきち ---------- */
   const yard = (() => {
-    const PACKS = ['むずかしい', 'げきむず', 'さいきょう'];
+    let PACKS, YARD;
+    // 最短解の最後の数手から練習問題を作る
+    function practice([board], i) {
+      const { ps, pos } = L.yardParse(board);
+      const steps = 2 + Math.floor(i / 2);
+      for (const move of L.yardSolve(ps, pos).slice(0, -steps)) pos[move.i] = move.to;
+      const cells = Array.from(L.yardGrid(ps, pos), k => k < 0 ? '.' : String.fromCharCode(65 + k));
+      return [cells.join(''), steps];
+    }
     const COLORS = ['#ef7d5a', '#5fae5b', '#e6a92e', '#a678c8', '#3fa9a0', '#d9688f', '#8c9a3c', '#b97a4a'];
     let st, ps, svg, cars, drag, busy, raf, timer, dirt;
     /** 砂利の地面。1回だけ描いて使いまわす */
@@ -503,7 +539,15 @@
     return {
       name: 'しゃりょうきち', sub: 'さいきょうの むずかしさ！ 120もん',
       help: 'しろい しんかんせんを みぎの でぐちから だそう。\nでんしゃは ゆびで ひっぱると、まえと うしろにだけ うごきます。\n\nとても むずかしい パズルです。こまったら「ヒント」で 1て すすみます。\nヒントなしの さいたんで 👑 が もらえます。とちゅうでも じどうで ほぞんされます。',
-      open() { resume(load('yardK', 0)); },
+      open() {
+        PACKS = ['むずかしい', 'げきむず', 'さいきょう'];
+        YARD = window.YARD;
+        if (easy) {
+          PACKS.unshift('れんしゅう');
+          YARD = [YARD[0].slice(0, 12).map(practice), ...YARD];
+        }
+        resume(load('yardK', 0));
+      },
       art() { cars.forEach((e, i) => { e.innerHTML = car(ps[i], i); }); },
       size, close() { cancelAnimationFrame(raf); clearTimeout(timer); drag = null; },
     };
@@ -511,7 +555,8 @@
 
   /* ---------- マインスイーパー ---------- */
   const mine = (() => {
-    const LV = [['かんたん', 9, 10], ['ふつう', 12, 24], ['むずかしい', 16, 45], ['さいきょう', 16, 60]];
+    let LV;
+    const normalLevels = [ ['かんたん', 9, 10], ['ふつう', 12, 24], ['むずかしい', 16, 45], ['さいきょう', 16, 60]];
     const COL = ['', '#0d56b0', '#2e8540', '#d0342c', '#5b3a9b', '#8a4b12', '#0f7f86', '#14304f', '#5d6b78'];
     const FLAG = '<svg viewBox="0 0 20 20"><path d="M6 2v16" stroke="#14304f" stroke-width="2"/><path d="M7 2l10 4.5L7 11z" fill="#d8573f"/></svg>';
     const BOMB = '<svg viewBox="0 0 20 20"><circle cx="9" cy="12" r="6.5" fill="#14304f"/><path d="M13 7l3-3" stroke="#14304f" stroke-width="2"/><circle cx="17" cy="3" r="2" fill="#ffb52e"/><circle cx="7" cy="10" r="1.6" fill="#fff"/></svg>';
@@ -588,6 +633,7 @@
       name: 'マインスイーパー', sub: 'ばくだんを よける すいり',
       help: 'すうじは、まわり 8マスに ある ばくだんの かず。\nばくだんの ない マスを ぜんぶ ほれば クリア！\n\nながおしすると はたが たちます。「はた」を えらんで タップしても いいよ。\nどの もんだいも、かんに たよらず かんがえれば とけます。',
       open() {
+        LV = easy ? [['はじめて', 6, 4], ...normalLevels] : normalLevels;
         resume(load('mineD', 0));
         tick = setInterval(() => { if (st.mines && !st.end && $('dlg').hidden && !document.hidden) { st.t++; clock(); } }, 1000);
       },
@@ -662,7 +708,7 @@
     // 盤の上の色はチームの色。ひとりのときは自分が青、相手が赤
     const colors = (i) => (st.mode ? [TEAM[i][3], TEAM[i][2]] : i ? ['#e8452f', '#ffb52e'] : ['#2f8dff', '#9ed0f5']);
     const make = (i, p) => (st.mode ? L.komaSeat(st.types[i], i, human(i) ? p : 0.55 + Math.random() * 0.4)
-      : i ? L.komaTop(rival().type, 1, 0.45 + st.foe * 0.05, rival().pow) : L.komaTop(st.type, -1, p));
+      : i ? L.komaTop(rival().type, 1, 0.45 + st.foe * 0.05, rival().pow * (easy ? 0.75 : 1)) : L.komaTop(st.type, -1, p));
     /** 1本ぶんの準備。発射の前はコマを見せておくだけ */
     function round() {
       phase = 'aim'; clock = 0; aim = Array(n()).fill(null); want = Array(n()).fill(null); shot = Array(n()).fill(null);
@@ -743,7 +789,7 @@
       const dx = a.x - a.sx, dy = a.y - a.sy;
       return Math.hypot(dx, dy) < 8 ? null : { x: p.x + dx * 2.5, y: p.y + dy * 2.5 };
     }
-    const needle = () => Math.sin(clock * 3.6); // -1〜1。まんなかが最高
+    const needle = () => Math.sin(clock * (easy ? 1.8 : 3.6)); // -1〜1。まんなかが最高
     /** 遊ぶ人がみんなタップしたら始まる */
     function launch(i) {
       if (shot[i] !== null) return;
@@ -930,7 +976,7 @@
     $('dlg').hidden = true; now = g;
     $('home').hidden = !!g; $('game').hidden = !g;
     if (!g) return;
-    $('title').textContent = g.name; g.open();
+    $('title').textContent = g.name + (easy ? '（かんたん）' : ''); g.open();
     if (!load('seen.' + id)) { save('seen.' + id, 1); showHelp(); }
   }
   const showHelp = () => dialog(now.name, now.help, [['あそぶ']]);
@@ -946,7 +992,7 @@
   route();
 
   // いま動いている版。sw.js の VERSION と同じ番号にする（ずれるとテストが落ちる）
-  const APP_VERSION = 5;
+  const APP_VERSION = 6;
   $('ver').textContent = `バージョン ${APP_VERSION}`;
 
   /* 圏外で起動できるのは、Service Worker が全ファイルを保存し終えたときだけ */
