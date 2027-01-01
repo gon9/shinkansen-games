@@ -3,8 +3,9 @@ window.drawBalloon = function (c, frame, head, result = false, crouch = 0) {
   const { balloonRadius, mushroomRadius } = window.Logic;
   const ink = '#131a3d', skin = '#ffc698';
   const { gap, out } = frame;
-  const stress = out ? 1 : Math.max(0, 1 - gap / 42);
+  const stress = out ? 1 : frame.intro ? 0 : Math.max(0, 1 - gap / 42);
   const radius = out ? 39 + 46 * crouch : frame.radius;
+  const grip = frame.intro ? Math.max(mushroomRadius + 16, radius) : radius;
   const y = 310 + 38 * crouch;
   c.save();
   c.lineCap = c.lineJoin = 'round';
@@ -55,7 +56,7 @@ window.drawBalloon = function (c, frame, head, result = false, crouch = 0) {
     c.save();
     c.scale(side, 1);
     path('M57 189Q100 181 110 235L139 290Q152 318 121 333L86 310L64 247', skin, 5);
-    const hand = radius - 2;
+    const hand = grip - 2;
     path(`M122 281Q106 275 ${hand} 294L${hand} 340Q${hand + 26} 351 133 324`, skin, 5);
     c.restore();
   }
@@ -107,12 +108,23 @@ window.drawBalloon = function (c, frame, head, result = false, crouch = 0) {
   }
   c.save();
   c.translate(0, y);
-  if (out) mushroom();
-  balloon(radius);
+  if (out || frame.intro) mushroom();
+  if (frame.blowing) {
+    const tube = new Path2D(`M0 -150Q-18 ${-75 - radius / 2} 0 ${-radius + 5}`);
+    paint(tube, null, 13);
+    c.strokeStyle = '#fff6bb';
+    c.lineWidth = 8;
+    c.stroke(tube);
+    oval(0, -150, 40, 21, skin);
+    oval(0, -150, 12, 9, '#ed7762', 3);
+    oval(0, -150, 6, 5, ink);
+    label('ぷーっ', -135, -110, 30, '#18669b');
+  }
+  if (radius >= 2) balloon(radius);
   for (const side of [-1, 1]) {
     c.save();
     c.scale(side, 1);
-    c.translate(radius - 2, 8);
+    c.translate(grip - 2, 8);
     path('M-6 -20Q15 -41 24 -21Q39 1 18 20Q2 35 -13 16L-20 5Q-21 -1 -14 -4Q-22 -14 -6 -20Z', skin, 4);
     path('M-14 -4L3 -8M-17 6L2 4M-11 16L5 13', null, 3);
     c.restore();

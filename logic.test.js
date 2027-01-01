@@ -2,6 +2,23 @@ const test = require('node:test');
 const assert = require('node:assert');
 const L = require('./logic.js');
 
+test('風船: キノコを見せてから、縮み始める大きさまでふくらむ', () => {
+  assert.equal(L.balloonIntro(0).radius, 0);
+  assert.equal(L.balloonIntro(500).radius, 0);
+  assert.ok(L.balloonIntro(900).blowing);
+  assert.ok(L.balloonIntro(900).radius < L.balloonIntro(1300).radius);
+  assert.equal(L.balloonIntro(L.balloonIntroTime).radius, L.balloonAt(L.newBalloon(), 0).radius);
+});
+
+test('風船: 100%の表記違いで同じ人が重複せず、最高点が残る', () => {
+  assert.equal(L.balloonName(' たろう１００％100% '), 'たろう');
+  assert.deepEqual(L.balloonPlayers([
+    { name: 'たろう', best: 87 },
+    { name: 'たろう100%', best: 96 },
+    { name: 'たろう100％', best: 42 },
+  ]), [{ name: 'たろう', best: 96 }]);
+});
+
 test('風船: 縮む速さが変わっても、キノコが見える直前は100点、境界からはOUT', () => {
   const rand = L.rng(3);
   for (let i = 0; i < 20; i++) {

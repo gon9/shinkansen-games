@@ -1049,10 +1049,13 @@
   /* ---------- 風船100％ ---------- */
   const balloon = (() => {
     let canvas, ctx, players, player, round, frame, raf, startTime, elapsed, phase, crouch;
-    const idle = { radius: L.balloonRadius, gap: L.balloonRadius - L.mushroomRadius };
+    const displayName = name => (L.balloonName(name) || '') + '100%';
+    function frameAt(time) {
+      return time < L.balloonIntroTime ? L.balloonIntro(time) : L.balloonAt(round, time - L.balloonIntroTime);
+    }
     function paint() {
       ctx.setTransform(canvas.width / 440, 0, 0, canvas.height / 470, 0, 0);
-      const face = frame.out ? 2 : frame.gap < 17 ? 1 : 0;
+      const face = frame.out ? 2 : frame.blowing || (!frame.intro && frame.gap < 17) ? 1 : 0;
       window.drawBalloon(ctx, frame, IMG['balloon-' + face], phase === 'result', crouch);
     }
     function size() {
@@ -1070,7 +1073,7 @@
         const row = document.createElement('li');
         row.classList.toggle('mine', item.name === player?.name);
         const name = document.createElement('span');
-        name.textContent = item.name;
+        name.textContent = displayName(item.name);
         row.append(item.rank + '位', name, item.best + '点');
         list.append(row);
       }
@@ -1078,33 +1081,35 @@
     function ready() {
       cancelAnimationFrame(raf);
       phase = 'ready';
-      frame = idle;
+      frame = L.balloonIntro(0);
       crouch = 0;
       paint();
       panel.innerHTML = `<form id="balloonForm">
         <label for="balloonPlayer">なまえ</label>
         <select id="balloonPlayer"></select>
-        <input id="balloonName" maxlength="10" placeholder="なまえを いれてね" aria-label="あたらしい なまえ" autocomplete="off" required>
+        <span id="balloonEntry"><input id="balloonName" maxlength="10" placeholder="なまえを いれてね" aria-label="あたらしい なまえ" autocomplete="off" required><span id="balloonSuffix">100%</span></span>
         <button class="go">スタート！</button>
       </form><h3>ランキング</h3><ol id="balloonRank"></ol>`;
       const select = $('balloonPlayer'), input = $('balloonName');
-      for (const p of players) select.add(new Option(p.name, p.name));
+      for (const p of players) select.add(new Option(displayName(p.name), p.name));
       select.add(new Option('＋ あたらしい なまえ', ''));
       select.hidden = !players.length;
       select.value = player?.name ?? '';
       function choose() {
-        input.hidden = !!select.value;
-        input.disabled = input.hidden;
+        $('balloonEntry').hidden = input.disabled = !!select.value;
         $('balloonForm').querySelector('label').htmlFor = select.hidden ? input.id : select.id;
         input.setCustomValidity('');
       }
       select.onchange = choose;
-      input.oninput = () => input.setCustomValidity('');
+      input.oninput = () => {
+        input.setCustomValidity('');
+        $('balloonSuffix').hidden = L.balloonName(input.value) !== input.value.trim();
+      };
       choose();
       ranking();
       $('balloonForm').onsubmit = (e) => {
         e.preventDefault();
-        const name = select.value || input.value.trim();
+        const name = select.value || L.balloonName(input.value);
         if (!name) {
           input.setCustomValidity('なまえを いれてね');
           input.reportValidity();
@@ -1123,48 +1128,56 @@
       cancelAnimationFrame(raf);
       round = L.newBalloon();
       if (easy) round.duration *= 1.5;
-      frame = idle;
+      frame = L.balloonIntro(0);
       crouch = elapsed = 0;
       panel.innerHTML = '<p id="balloonWho"></p><button id="balloonStop">STOP</button>';
-      $('balloonWho').textContent = player.name;
+      $('balloonWho').textContent = displayName(player.name);
       const button = $('balloonStop');
       button.onpointerdown = (e) => {
-        if (e.button !== 0) return;
+        if (e.button !== 0 || phase !== 'playing') return;
         e.preventDefault();
         stop(e.timeStamp);
       };
       resume();
     }
+    function updateButton() {
+      const button = $('balloonStop');
+      button.disabled = !!frame.intro;
+      button.textContent = frame.intro ? 'ふくらませ中…' : 'STOP';
+      if (!button.disabled) button.focus({ preventScroll: true });
+    }
     function resume() {
       phase = 'playing';
       const button = $('balloonStop');
-      button.textContent = 'STOP';
       button.onclick = () => stop(performance.now());
-      button.focus({ preventScroll: true });
+      updateButton();
       startTime = performance.now() - elapsed;
       paint();
       raf = requestAnimationFrame(tick);
     }
     function tick(t) {
-      frame = L.balloonAt(round, t - startTime);
+      const wasIntro = frame.intro;
+      frame = frameAt(t - startTime);
+      if (wasIntro && !frame.intro) updateButton();
       if (frame.out) return finish();
       paint();
       raf = requestAnimationFrame(tick);
     }
     function stop(t) {
-      if (phase !== 'playing') return;
-      frame = L.balloonAt(round, t - startTime);
+      if (phase !== 'playing' || frame.intro) return;
+      frame = frameAt(t - startTime);
       finish();
     }
     function pause() {
       if (phase !== 'playing') return;
       cancelAnimationFrame(raf);
       elapsed = performance.now() - startTime;
-      frame = L.balloonAt(round, elapsed);
+      frame = frameAt(elapsed);
       if (frame.out) return finish();
       phase = 'paused';
       paint();
       const button = $('balloonStop');
+      button.disabled = false;
       button.textContent = 'つづける';
       button.onclick = resume;
     }
@@ -1182,7 +1195,7 @@
         <button class="go" id="balloonAgain">もういっかい</button>
         <button id="balloonChange">ひとを かえる</button>
         <h3>ランキング</h3><ol id="balloonRank"></ol>`;
-      $('balloonBest').textContent = player.name + '　最高 ' + player.best + '点';
+      $('balloonBest').textContent = displayName(player.name) + '　最高 ' + player.best + '点';
       $('balloonAgain').onclick = start;
       $('balloonChange').onclick = ready;
       ranking();
@@ -1199,11 +1212,12 @@
     }
     return {
       name: '風船100％！', sub: 'ギリギリで STOP！',
-      help: '風船が どんどん ちいさくなるよ。キノコが みえるまえに STOP！\n\nギリギリで とめるほど 高得点。キノコが すこしでも みえたら OUTで 0点！\n\nこの 端末で あそんだ ひとの 最高点が ランキングに のるよ。',
+      help: '風船を ふくらませたら スタート！ どんどん ちいさくなるよ。キノコが みえるまえに STOP！\n\nギリギリで とめるほど 高得点。キノコが すこしでも みえたら OUTで 0点！\n\nこの 端末で あそんだ ひとの 最高点が ランキングに のるよ。',
       open() {
         const data = load('balloon', { players: [] });
-        players = data.players;
-        player = players.find((p) => p.name === data.selected);
+        players = L.balloonPlayers(data.players);
+        const selected = L.balloonName(data.selected ?? '') || data.selected;
+        player = players.find((p) => p.name === selected);
         canvas = document.createElement('canvas');
         ctx = canvas.getContext('2d');
         stage.replaceChildren(canvas);
@@ -1287,7 +1301,7 @@
   route();
 
   // いま動いている版。sw.js の VERSION と同じ番号にする（ずれるとテストが落ちる）
-  const APP_VERSION = 9;
+  const APP_VERSION = 10;
   $('ver').textContent = `バージョン ${APP_VERSION}`;
 
   /* 圏外で起動できるのは、Service Worker が全ファイルを保存し終えたときだけ */

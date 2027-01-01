@@ -588,6 +588,26 @@
 
   /* ---------- 風船100％ ---------- */
   const balloonRadius = 124, mushroomRadius = 56;
+  const balloonIntroTime = 1900;
+  function balloonIntro(elapsed) {
+    const progress = Math.max(0, Math.min(1, (elapsed - 500) / (balloonIntroTime - 500)));
+    const radius = balloonRadius * progress * (2 - progress);
+    return { radius, gap: radius - mushroomRadius, intro: true, blowing: progress > 0 && progress < 1 };
+  }
+  function balloonName(name) {
+    return name.trim().replace(/(?:\s*[1１][0０][0０][%％])+$/, '').trim();
+  }
+  function balloonPlayers(saved) {
+    const players = new Map();
+    for (const p of saved) {
+      const name = balloonName(p.name) || p.name;
+      const current = players.get(name);
+      if (!current || (p.best !== null && (current.best === null || p.best > current.best))) {
+        players.set(name, { name, best: p.best });
+      }
+    }
+    return [...players.values()];
+  }
   function newBalloon(rand = Math.random) {
     return { duration: 3800 + rand() * 2400, burstAt: 0.2 + rand() * 0.53, burstSize: 0.08 + rand() * 0.09 };
   }
@@ -605,7 +625,7 @@
     return sorted.slice(0, 10).map((p) => ({ ...p, rank: sorted.findIndex((q) => q.best === p.best) + 1 }));
   }
 
-  const api = { balloonRadius, mushroomRadius, newBalloon, balloonAt, balloonRanking,
+  const api = { balloonRadius, mushroomRadius, balloonIntroTime, balloonIntro, balloonName, balloonPlayers, newBalloon, balloonAt, balloonRanking,
     shadowProfile, shadowPuzzle, around, mineNums, mineOpen, mineSolvable, makeMines, KOMA, KTYPES, KSPECIAL, RIVALS, komaTop, KSEATS, komaSeat, newKoma, stepKoma, komaDash, komaThink, yardParse, yardGrid, yardRange, yardDone, yardKey, yardSolve, rng, turn, popcount, reach, makeRail, clue, clues, rowOf, colOf, solvable, PICS, makeLogic,
     newBoard, flips, moves, place, count, think, BOX, FOODS, newBento, stepBento, addFood };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
