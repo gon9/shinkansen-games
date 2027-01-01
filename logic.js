@@ -586,7 +586,27 @@
     return { rows, choices, correct };
   }
 
-  const api = { shadowProfile, shadowPuzzle, around, mineNums, mineOpen, mineSolvable, makeMines, KOMA, KTYPES, KSPECIAL, RIVALS, komaTop, KSEATS, komaSeat, newKoma, stepKoma, komaDash, komaThink, yardParse, yardGrid, yardRange, yardDone, yardKey, yardSolve, rng, turn, popcount, reach, makeRail, clue, clues, rowOf, colOf, solvable, PICS, makeLogic,
+  /* ---------- 風船100％ ---------- */
+  const balloonRadius = 124, mushroomRadius = 56;
+  function newBalloon(rand = Math.random) {
+    return { duration: 3800 + rand() * 2400, burstAt: 0.2 + rand() * 0.53, burstSize: 0.08 + rand() * 0.09 };
+  }
+  // 途中の「プスッ」だけ速くなる。描画間隔にかかわらず同じ時刻なら同じ大きさ。
+  function balloonAt(round, elapsed) {
+    const time = Math.max(0, Math.min(1, elapsed / round.duration));
+    const burst = Math.max(0, Math.min(1, (time - round.burstAt) / 0.05));
+    const progress = time * (1 - round.burstSize) + burst * round.burstSize;
+    const gap = (balloonRadius - mushroomRadius) * (1 - progress);
+    return { gap, radius: mushroomRadius + gap, out: time >= 1, puff: time >= round.burstAt && time < round.burstAt + 0.08,
+      score: time >= 1 ? 0 : Math.min(100, 1 + Math.floor(100 * progress)) };
+  }
+  function balloonRanking(players) {
+    const sorted = players.filter((p) => p.best !== null).sort((a, b) => b.best - a.best);
+    return sorted.slice(0, 10).map((p) => ({ ...p, rank: sorted.findIndex((q) => q.best === p.best) + 1 }));
+  }
+
+  const api = { balloonRadius, mushroomRadius, newBalloon, balloonAt, balloonRanking,
+    shadowProfile, shadowPuzzle, around, mineNums, mineOpen, mineSolvable, makeMines, KOMA, KTYPES, KSPECIAL, RIVALS, komaTop, KSEATS, komaSeat, newKoma, stepKoma, komaDash, komaThink, yardParse, yardGrid, yardRange, yardDone, yardKey, yardSolve, rng, turn, popcount, reach, makeRail, clue, clues, rowOf, colOf, solvable, PICS, makeLogic,
     newBoard, flips, moves, place, count, think, BOX, FOODS, newBento, stepBento, addFood };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Logic = api;

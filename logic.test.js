@@ -2,6 +2,36 @@ const test = require('node:test');
 const assert = require('node:assert');
 const L = require('./logic.js');
 
+test('風船: 縮む速さが変わっても、キノコが見える直前は100点、境界からはOUT', () => {
+  const rand = L.rng(3);
+  for (let i = 0; i < 20; i++) {
+    const round = L.newBalloon(rand);
+    let before = L.balloonAt(round, 0);
+    assert.equal(before.score, 1);
+    for (let j = 1; j < 100; j++) {
+      const frame = L.balloonAt(round, round.duration * j / 100);
+      assert.ok(frame.radius < before.radius && frame.radius > L.mushroomRadius);
+      assert.ok(frame.score >= before.score);
+      assert.equal(frame.out, false);
+      before = frame;
+    }
+    assert.equal(L.balloonAt(round, round.duration - 1).score, 100);
+    const end = L.balloonAt(round, round.duration);
+    assert.equal(end.radius, L.mushroomRadius);
+    assert.equal(end.score, 0);
+    assert.equal(end.out, true);
+  }
+});
+
+test('風船: ランキングは同点を同順位にして10人まで表示する', () => {
+  const players = Array.from({ length: 12 }, (_, i) => ({ name: String(i), best: i }));
+  players.push({ name: '未挑戦', best: null }, { name: '同点', best: 11 });
+  const list = L.balloonRanking(players);
+  assert.equal(list.length, 10);
+  assert.deepEqual(list.slice(0, 3).map((p) => p.rank), [1, 1, 3]);
+  assert.equal(L.balloonRanking([{ name: '未挑戦', best: null }]).length, 0);
+});
+
 test('線路: どの問題も未完成で始まり、正解の向きなら全部つながる', () => {
   for (const n of [5, 7, 9]) for (let s = 0; s < 100; s++) {
     const p = L.makeRail(n, s);

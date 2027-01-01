@@ -42,7 +42,7 @@
   };
   updateMode();
 
-  const IMG = {}, ART = ['koma-0', 'koma-1', 'koma-2', 'koma-3', ...L.FOODS.map((_, k) => 'food-' + k), 'train-0', 'train-2', 'train-3'];
+  const IMG = {}, ART = ['balloon-0', 'balloon-1', 'balloon-2', 'koma-0', 'koma-1', 'koma-2', 'koma-3', ...L.FOODS.map((_, k) => 'food-' + k), 'train-0', 'train-2', 'train-3'];
   let artLeft = ART.length;
   for (const n of ART) {
     const e = new Image(), done = () => { if (!--artLeft) { thumbs(); now?.art?.(); } };
@@ -1046,8 +1046,183 @@
     };
   })();
 
+  /* ---------- 風船100％ ---------- */
+  const balloon = (() => {
+    let canvas, ctx, players, player, round, frame, raf, startTime, elapsed, phase, crouch;
+    const idle = { radius: L.balloonRadius, gap: L.balloonRadius - L.mushroomRadius };
+    function paint() {
+      ctx.setTransform(canvas.width / 440, 0, 0, canvas.height / 470, 0, 0);
+      const face = frame.out ? 2 : frame.gap < 17 ? 1 : 0;
+      window.drawBalloon(ctx, frame, IMG['balloon-' + face], phase === 'result', crouch);
+    }
+    function size() {
+      const scale = Math.min(stage.clientWidth / 440, stage.clientHeight / 470);
+      const pixelRatio = Math.min(devicePixelRatio, 2);
+      canvas.style.width = 440 * scale + 'px';
+      canvas.style.height = 470 * scale + 'px';
+      canvas.width = Math.round(440 * scale * pixelRatio);
+      canvas.height = Math.round(470 * scale * pixelRatio);
+      paint();
+    }
+    function ranking() {
+      const list = $('balloonRank');
+      for (const item of L.balloonRanking(players)) {
+        const row = document.createElement('li');
+        row.classList.toggle('mine', item.name === player?.name);
+        const name = document.createElement('span');
+        name.textContent = item.name;
+        row.append(item.rank + '位', name, item.best + '点');
+        list.append(row);
+      }
+    }
+    function ready() {
+      cancelAnimationFrame(raf);
+      phase = 'ready';
+      frame = idle;
+      crouch = 0;
+      paint();
+      panel.innerHTML = `<form id="balloonForm">
+        <label for="balloonPlayer">なまえ</label>
+        <select id="balloonPlayer"></select>
+        <input id="balloonName" maxlength="10" placeholder="なまえを いれてね" aria-label="あたらしい なまえ" autocomplete="off" required>
+        <button class="go">スタート！</button>
+      </form><h3>ランキング</h3><ol id="balloonRank"></ol>`;
+      const select = $('balloonPlayer'), input = $('balloonName');
+      for (const p of players) select.add(new Option(p.name, p.name));
+      select.add(new Option('＋ あたらしい なまえ', ''));
+      select.hidden = !players.length;
+      select.value = player?.name ?? '';
+      function choose() {
+        input.hidden = !!select.value;
+        input.disabled = input.hidden;
+        $('balloonForm').querySelector('label').htmlFor = select.hidden ? input.id : select.id;
+        input.setCustomValidity('');
+      }
+      select.onchange = choose;
+      input.oninput = () => input.setCustomValidity('');
+      choose();
+      ranking();
+      $('balloonForm').onsubmit = (e) => {
+        e.preventDefault();
+        const name = select.value || input.value.trim();
+        if (!name) {
+          input.setCustomValidity('なまえを いれてね');
+          input.reportValidity();
+          return;
+        }
+        player = players.find((p) => p.name === name);
+        if (!player) {
+          player = { name, best: null };
+          players.push(player);
+        }
+        save('balloon', { players, selected: player.name });
+        start();
+      };
+    }
+    function start() {
+      cancelAnimationFrame(raf);
+      round = L.newBalloon();
+      if (easy) round.duration *= 1.5;
+      frame = idle;
+      crouch = elapsed = 0;
+      panel.innerHTML = '<p id="balloonWho"></p><button id="balloonStop">STOP</button>';
+      $('balloonWho').textContent = player.name;
+      const button = $('balloonStop');
+      button.onpointerdown = (e) => {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        stop(e.timeStamp);
+      };
+      resume();
+    }
+    function resume() {
+      phase = 'playing';
+      const button = $('balloonStop');
+      button.textContent = 'STOP';
+      button.onclick = () => stop(performance.now());
+      button.focus({ preventScroll: true });
+      startTime = performance.now() - elapsed;
+      paint();
+      raf = requestAnimationFrame(tick);
+    }
+    function tick(t) {
+      frame = L.balloonAt(round, t - startTime);
+      if (frame.out) return finish();
+      paint();
+      raf = requestAnimationFrame(tick);
+    }
+    function stop(t) {
+      if (phase !== 'playing') return;
+      frame = L.balloonAt(round, t - startTime);
+      finish();
+    }
+    function pause() {
+      if (phase !== 'playing') return;
+      cancelAnimationFrame(raf);
+      elapsed = performance.now() - startTime;
+      frame = L.balloonAt(round, elapsed);
+      if (frame.out) return finish();
+      phase = 'paused';
+      paint();
+      const button = $('balloonStop');
+      button.textContent = 'つづける';
+      button.onclick = resume;
+    }
+    function finish() {
+      cancelAnimationFrame(raf);
+      phase = 'result';
+      if (player.best === null || frame.score > player.best) {
+        player.best = frame.score;
+        save('balloon', { players, selected: player.name });
+      }
+      const gap = Math.max(0.1, Math.round(frame.gap * 10) / 10).toFixed(1);
+      panel.innerHTML = `<div class="balloonScore" role="status">
+        <b>${frame.score}点</b><p>${frame.out ? 'キノコが みえた！' : 'あと ' + gap + ' mm！'}</p>
+        <p id="balloonBest"></p></div>
+        <button class="go" id="balloonAgain">もういっかい</button>
+        <button id="balloonChange">ひとを かえる</button>
+        <h3>ランキング</h3><ol id="balloonRank"></ol>`;
+      $('balloonBest').textContent = player.name + '　最高 ' + player.best + '点';
+      $('balloonAgain').onclick = start;
+      $('balloonChange').onclick = ready;
+      ranking();
+      paint();
+      if (frame.out && !calm) {
+        const began = performance.now();
+        function duck(t) {
+          crouch = Math.min(1, Math.max(0, (t - began - 360) / 300));
+          paint();
+          if (crouch < 1) raf = requestAnimationFrame(duck);
+        }
+        raf = requestAnimationFrame(duck);
+      }
+    }
+    return {
+      name: '風船100％！', sub: 'ギリギリで STOP！',
+      help: '風船が どんどん ちいさくなるよ。キノコが みえるまえに STOP！\n\nギリギリで とめるほど 高得点。キノコが すこしでも みえたら OUTで 0点！\n\nこの 端末で あそんだ ひとの 最高点が ランキングに のるよ。',
+      open() {
+        const data = load('balloon', { players: [] });
+        players = data.players;
+        player = players.find((p) => p.name === data.selected);
+        canvas = document.createElement('canvas');
+        ctx = canvas.getContext('2d');
+        stage.replaceChildren(canvas);
+        stage.classList.add('balloon');
+        panel.classList.add('balloonPanel');
+        ready();
+        size();
+      },
+      size, hide: pause, pause, art: paint,
+      close() {
+        cancelAnimationFrame(raf);
+        stage.classList.remove('balloon');
+        panel.classList.remove('balloonPanel');
+      },
+    };
+  })();
+
   /* ---------- ホームと画面の切りかえ ---------- */
-  const games = { rail, logic, reversi, bento, yard, koma, mine, shadow };
+  const games = { rail, logic, reversi, bento, yard, koma, mine, shadow, balloon };
   const food = (k, x, y, z) => ({ k, x, y, z });
   const heart = '.##.##.|#######|#######|.#####.|..###..|...#...'.split('|');
   const art = {
@@ -1056,6 +1231,7 @@
     logic: '<rect width="200" height="150" fill="#cfe5f5"/>' + heart.map((r, y) => [...r].map((v, x) => `<rect x="${31 + x * 20}" y="${16 + y * 20}" width="18" height="18" fill="${v === '#' ? '#0d56b0' : '#fff'}"/>`).join('')).join(''),
     reversi: '<defs><radialGradient id="rb" cx=".34" cy=".26" r=".9"><stop offset="0" stop-color="#8d98a5"/><stop offset=".3" stop-color="#2b333c"/><stop offset="1" stop-color="#05070a"/></radialGradient><radialGradient id="rw" cx=".34" cy=".26" r=".9"><stop offset=".2" stop-color="#fff"/><stop offset="1" stop-color="#a9b1b9"/></radialGradient></defs><rect width="200" height="150" fill="#177a4c"/><path d="M50-1V151M100-1V151M150-1V151M-1 50H201M-1 100H201" stroke="#0b4a2e" stroke-width="2"/>' + [[75, 25, 1], [75, 75, 1], [125, 75, 2], [75, 125, 2], [125, 125, 1], [25, 75, 2], [125, 25, 2]].map(([x, y, w]) => `<circle cx="${x + 1}" cy="${y + 4}" r="20" fill="#0007"/><circle cx="${x}" cy="${y}" r="20" fill="url(#${w === 1 ? 'rb' : 'rw'})"/>`).join('') + '<circle cx="175" cy="75" r="7" fill="#ffd400"/>',
     bento: null,
+    balloon: null,
     koma: null,
     mine: '<rect width="200" height="150" fill="#8a9aa8"/>' + [...'11..1.31..2.21..1.10'].map((v, i) => { const x = (i % 5) * 38 + 6, y = ((i / 5) | 0) * 36 + 4; return `<rect x="${x}" y="${y}" width="35" height="33" rx="4" fill="${v === '.' ? '#5bb8ea' : '#fff'}"/>${v > 0 ? `<text x="${x + 17.5}" y="${y + 25}" text-anchor="middle" font-size="24" font-weight="800" fill="${['', '#0d56b0', '#2e8540', '#d0342c'][v]}">${v}</text>` : ''}`; }).join('') + '<circle cx="136" cy="59" r="11" fill="#14304f"/><path d="M143 51l6-6" stroke="#14304f" stroke-width="3"/><circle cx="150" cy="44" r="3.5" fill="#ffb52e"/><path d="M92 79v24" stroke="#14304f" stroke-width="3"/><path d="M93 79l16 7-16 7z" fill="#d8573f"/>',
     yard: '<rect width="200" height="150" fill="#c9c3b2"/><path d="M50 0V150M100 0V150M150 0V150M0 50H200M0 100H200" stroke="#a79f8c" stroke-width="2"/><g stroke="#14304f" stroke-width="3"><rect x="4" y="6" width="92" height="38" rx="9" fill="#5fae5b"/><rect x="106" y="4" width="38" height="92" rx="9" fill="#ef7d5a"/><rect x="156" y="54" width="38" height="92" rx="9" fill="#e6a92e"/><rect x="4" y="106" width="142" height="38" rx="9" fill="#a678c8"/><path d="M12 56H60Q96 63 96 82Q96 94 86 94H12Q4 94 4 86V64Q4 56 12 56Z" fill="#fff"/></g><path d="M6 78H95V84H6Z" fill="#0d56b0"/><g fill="#17324f"><path d="M14 62h12v10H14zM34 62h12v10H34zM70 64Q82 68 87 75H70Z"/><path d="M12 16h14v10H12zM36 16h14v10H36zM60 16h14v10H60zM12 116h14v10H12zM40 116h14v10H40zM68 116h14v10H68zM96 116h14v10H96zM118 14h14v14h-14zM118 42h14v14h-14zM118 70h14v14h-14zM168 64h14v14h-14zM168 92h14v14h-14zM168 120h14v14h-14z"/></g>',
@@ -1081,6 +1257,11 @@
     for (const [t, cx, cy, a] of [[1, 68, 88, 0.4], [0, 133, 62, 1]]) { x.save(); x.translate(cx, cy); realKoma(x, t, 36, a, 0); x.restore(); }
     x.strokeStyle = '#ffb52e'; x.lineWidth = 4; x.beginPath(); for (let i = 0; i < 8; i++) { const a = i * 0.785 + 0.4; x.moveTo(100 + Math.cos(a) * 7, 75 + Math.sin(a) * 7); x.lineTo(100 + Math.cos(a) * 17, 75 + Math.sin(a) * 17); } x.stroke();
     $('i-koma').setAttribute('href', k.toDataURL());
+    x.save();
+    x.scale(200 / 440, 200 / 440);
+    window.drawBalloon(x, { radius: L.balloonRadius, gap: L.balloonRadius - L.mushroomRadius }, IMG['balloon-0']);
+    x.restore();
+    $('i-balloon').setAttribute('href', k.toDataURL());
   }
   thumbs();
   let now = null;
@@ -1093,7 +1274,7 @@
     $('title').textContent = g.name + (easy ? '（かんたん）' : ''); g.open();
     if (!load('seen.' + id)) { save('seen.' + id, 1); showHelp(); }
   }
-  const showHelp = () => dialog(now.name, now.help, [['あそぶ']]);
+  const showHelp = () => { now.pause?.(); dialog(now.name, now.help, [['あそぶ']]); };
   document.querySelectorAll('[data-go]').forEach((b) => { b.onclick = () => { location.hash = b.dataset.go; }; });
   $('back').onclick = () => { location.hash = ''; };
   $('help').onclick = showHelp;
@@ -1106,7 +1287,7 @@
   route();
 
   // いま動いている版。sw.js の VERSION と同じ番号にする（ずれるとテストが落ちる）
-  const APP_VERSION = 8;
+  const APP_VERSION = 9;
   $('ver').textContent = `バージョン ${APP_VERSION}`;
 
   /* 圏外で起動できるのは、Service Worker が全ファイルを保存し終えたときだけ */
