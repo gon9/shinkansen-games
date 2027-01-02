@@ -1297,11 +1297,17 @@
   watch.observe(stage);
   document.addEventListener('visibilitychange', () => { if (document.hidden) now?.hide?.(); });
   addEventListener('pagehide', () => now?.hide?.());
-  document.addEventListener('gesturestart', (e) => e.preventDefault());
+  // Safari でのピンチ拡大を防ぎ、1本指のスクロールは残す。
+  for (const type of ['gesturestart', 'gesturechange']) {
+    document.addEventListener(type, (e) => e.preventDefault(), { passive: false });
+  }
+  document.addEventListener('touchmove', (e) => {
+    if (e.touches.length > 1 && e.cancelable) e.preventDefault();
+  }, { passive: false });
   route();
 
   // いま動いている版。sw.js の VERSION と同じ番号にする（ずれるとテストが落ちる）
-  const APP_VERSION = 10;
+  const APP_VERSION = 11;
   $('ver').textContent = `バージョン ${APP_VERSION}`;
 
   /* 圏外で起動できるのは、Service Worker が全ファイルを保存し終えたときだけ */
